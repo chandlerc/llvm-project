@@ -2914,7 +2914,7 @@ void CodeGenFunction::EmitKCFIOperandBundle(
     const CGCallee &Callee, SmallVectorImpl<llvm::OperandBundleDef> &Bundles) {
   const CGCalleeInfo &CI = Callee.getAbstractInfo();
   const FunctionProtoType *FP = CI.getCalleeFunctionProtoType();
-  if (!FP)
+  if (!FP || FP->hasCFIUncheckedCallee())
     return;
 
   StringRef Salt;

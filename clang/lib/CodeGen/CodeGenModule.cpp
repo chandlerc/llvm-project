@@ -3850,7 +3850,33 @@ void CodeGenModule::createCalleeTypeMetadataForIcall(const QualType &QT,
   CB->setMetadata(llvm::LLVMContext::MD_callee_type, MDN);
 }
 
+static bool hasCheckedOverriddenMethod(const CXXMethodDecl *MD) {
+  llvm::SmallVector<const CXXMethodDecl *, 4> Worklist;
+  llvm::SmallPtrSet<const CXXMethodDecl *, 4> Visited;
+  Worklist.push_back(MD->getCanonicalDecl());
+  while (!Worklist.empty()) {
+    const CXXMethodDecl *Cur = Worklist.pop_back_val();
+    for (const CXXMethodDecl *Overridden : Cur->overridden_methods()) {
+      Overridden = Overridden->getCanonicalDecl();
+      if (!Overridden->getType()->isCFIUncheckedCalleeFunctionType())
+        return true;
+      if (Visited.insert(Overridden).second)
+        Worklist.push_back(Overridden);
+    }
+  }
+  return false;
+}
+
 void CodeGenModule::setKCFIType(const FunctionDecl *FD, llvm::Function *F) {
+  if (FD->getType()->isCFIUncheckedCalleeFunctionType()) {
+    // Keep the type ID on a virtual method that overrides a checked base
+    // method so checked calls through a base member function pointer still
+    // find a valid prefix.
+    const auto *MD = dyn_cast<CXXMethodDecl>(FD);
+    if (!MD || !hasCheckedOverriddenMethod(MD))
+      return;
+  }
+
   llvm::LLVMContext &Ctx = F->getContext();
   llvm::MDBuilder MDB(Ctx);
   llvm::StringRef Salt;
