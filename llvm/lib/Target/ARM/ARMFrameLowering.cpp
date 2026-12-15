@@ -2342,7 +2342,8 @@ static unsigned EstimateFunctionSizeInBytes(const MachineFunction &MF,
                                             bool BigFrameOffsets) {
   unsigned FnSize = 0;
 
-  bool KCFI = MF.getFunction().getParent()->getModuleFlag("kcfi");
+  const Module *M = MF.getFunction().getParent();
+  bool KCFI = M->hasKCFI() || M->hasUCFI();
 
   if (MF.shouldSplitStack()) {
     // Split stack prologue saves r4,r5; makes a copy of sp and loads

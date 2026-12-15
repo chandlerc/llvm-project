@@ -113,7 +113,7 @@ bool KCFI::emitCheck(MachineBasicBlock &MBB,
 
 bool KCFI::run(MachineFunction &MF) {
   const Module *M = MF.getFunction().getParent();
-  if (!M->getModuleFlag("kcfi"))
+  if (!M->hasKCFI() && !M->hasUCFI())
     return false;
 
   const auto &SubTarget = MF.getSubtarget();

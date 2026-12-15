@@ -1070,6 +1070,20 @@ ControlFlowGuardMode Module::getControlFlowGuardMode() const {
   return ControlFlowGuardMode::Disabled;
 }
 
+bool Module::hasKCFI() const {
+  if (auto *CI =
+          mdconst::dyn_extract_or_null<ConstantInt>(getModuleFlag("kcfi")))
+    return !CI->isZero();
+  return false;
+}
+
+bool Module::hasUCFI() const {
+  if (auto *CI =
+          mdconst::dyn_extract_or_null<ConstantInt>(getModuleFlag("ucfi")))
+    return !CI->isZero();
+  return false;
+}
+
 bool Module::GlobalAsmProperties::set(StringRef Name, std::string Value) {
   if (Name == "target_features")
     TargetFeatures = std::move(Value);

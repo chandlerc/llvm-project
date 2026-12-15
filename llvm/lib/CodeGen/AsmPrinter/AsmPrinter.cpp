@@ -1691,6 +1691,11 @@ void AsmPrinter::emitBBAddrMapSection(const MachineFunction &MF) {
 
 void AsmPrinter::emitKCFITrapEntry(const MachineFunction &MF,
                                    const MCSymbol *Symbol) {
+  // .kcfi_traps is kernel-specific metadata for the Linux kernel's KCFI
+  // trap handler; omit it for UCFI.
+  if (!MF.getFunction().getParent()->hasKCFI())
+    return;
+
   MCSection *Section =
       getObjFileLowering().getKCFITrapSection(*MF.getSection());
   if (!Section)

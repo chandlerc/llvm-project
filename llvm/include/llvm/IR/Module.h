@@ -1258,6 +1258,15 @@ public:
 
   /// Gets the Control Flow Guard mode.
   ControlFlowGuardMode getControlFlowGuardMode() const;
+
+  /// Returns true if the module has a non-zero integer "kcfi" module flag.
+  bool hasKCFI() const;
+
+  /// Returns true if the module has a non-zero integer "ucfi" module flag.
+  /// When both "kcfi" and "ucfi" are set (for example, after linking modules
+  /// compiled with each mode), "kcfi" takes precedence for kernel-specific
+  /// behavior such as `.kcfi_traps` emission, "kcfi-arity", and diagnostics.
+  bool hasUCFI() const;
 };
 
 /// Given "llvm.used" or "llvm.compiler.used" as a global name, collect the

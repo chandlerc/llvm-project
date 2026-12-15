@@ -663,4 +663,25 @@ declare void @Decl3()
   EXPECT_EQ(DefinitionCount, 0u);
 }
 
+TEST(ModuleTest, hasKCFIAndUCFI) {
+  LLVMContext Context;
+  Module M("M", Context);
+  EXPECT_FALSE(M.hasKCFI());
+  EXPECT_FALSE(M.hasUCFI());
+
+  M.setModuleFlag(Module::ModFlagBehavior::Override, "kcfi", 0u);
+  M.setModuleFlag(Module::ModFlagBehavior::Override, "ucfi", 0u);
+  EXPECT_FALSE(M.hasKCFI());
+  EXPECT_FALSE(M.hasUCFI());
+
+  M.setModuleFlag(Module::ModFlagBehavior::Override, "kcfi", 1u);
+  EXPECT_TRUE(M.hasKCFI());
+  EXPECT_FALSE(M.hasUCFI());
+
+  M.setModuleFlag(Module::ModFlagBehavior::Override, "kcfi", 0u);
+  M.setModuleFlag(Module::ModFlagBehavior::Override, "ucfi", 1u);
+  EXPECT_FALSE(M.hasKCFI());
+  EXPECT_TRUE(M.hasUCFI());
+}
+
 } // end namespace

@@ -319,7 +319,7 @@ void X86CodeGenPassBuilder::addPreEmitPass2(PassManagerWrapper &PMW) {
         // relevant ObjC runtime functions present in the module.
         const Function &F = MF.getFunction();
         const Module *M = F.getParent();
-        return M->getModuleFlag("kcfi") ||
+        return M->hasKCFI() || M->hasUCFI() ||
                (TT.isOSDarwin() &&
                 (M->getFunction("objc_retainAutoreleasedReturnValue") ||
                  M->getFunction("objc_unsafeClaimAutoreleasedReturnValue")));

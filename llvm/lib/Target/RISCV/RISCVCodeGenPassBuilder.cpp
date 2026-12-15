@@ -313,7 +313,8 @@ void RISCVCodeGenPassBuilder::addPreEmitPass2(PassManagerWrapper &PMW) {
   // KCFI indirect call checks are lowered to a bundle.
   addMachineFunctionPass(
       UnpackMachineBundlesPass([&](const MachineFunction &MF) {
-        return MF.getFunction().getParent()->getModuleFlag("kcfi");
+        const Module *M = MF.getFunction().getParent();
+        return M->hasKCFI() || M->hasUCFI();
       }),
       PMW);
 

@@ -11937,6 +11937,7 @@ ARMTargetLowering::EmitKCFICheck(MachineBasicBlock &MBB,
   case ARM::BLX_noip:
   case ARM::BLX_pred_noip:
   case ARM::BX_CALL:
+  case ARM::BMOVPCRX_CALL:
     TargetOp = &MBBI->getOperand(0);
     break;
   case ARM::TCRETURNri:
@@ -11946,14 +11947,14 @@ ARMTargetLowering::EmitKCFICheck(MachineBasicBlock &MBB,
     TargetOp = &MBBI->getOperand(0);
     break;
   // Thumb mode opcodes (Thumb1 and Thumb2)
-  // Note: Most Thumb call instructions have predicate operands before the
-  // target register Format: tBLXr pred, predreg, target_register, ...
+  // Note: tBLXr and tBLXr_noip have predicate operands before the target
+  // register. Format: tBLXr pred, predreg, target_register, ...
   case ARM::tBLXr:      // Thumb1/Thumb2: BLX register (requires V5T)
   case ARM::tBLXr_noip: // Thumb1/Thumb2: BLX register, no IP clobber
-  case ARM::tBX_CALL:   // Thumb1 only: BX call (push LR, BX)
     TargetOp = &MBBI->getOperand(2);
     break;
-  // Tail call instructions don't have predicates, target is operand 0
+  // Unpredicated Thumb calls and tail calls: target is operand 0.
+  case ARM::tBX_CALL:  // Thumb1 only: BX call via jump pad (ARMv4T)
   case ARM::tTAILJMPr: // Thumb1/Thumb2: Tail call via register
     TargetOp = &MBBI->getOperand(0);
     break;

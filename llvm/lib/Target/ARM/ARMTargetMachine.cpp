@@ -537,8 +537,9 @@ void ARMPassConfig::addPreEmitPass() {
   // - Thumb2: Constant island pass requires unbundled instructions
   // - KCFI: KCFI_CHECK pseudo instructions need to be unbundled for AsmPrinter
   addPass(createUnpackMachineBundlesLegacy([](const MachineFunction &MF) {
-    return MF.getSubtarget<ARMSubtarget>().isThumb2() ||
-           MF.getFunction().getParent()->getModuleFlag("kcfi");
+    const Module *M = MF.getFunction().getParent();
+    return MF.getSubtarget<ARMSubtarget>().isThumb2() || M->hasKCFI() ||
+           M->hasUCFI();
   }));
 
   // Don't optimize barriers or block placement at -O0.

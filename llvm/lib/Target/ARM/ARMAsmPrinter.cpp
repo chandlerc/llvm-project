@@ -1766,8 +1766,10 @@ void ARMAsmPrinter::EmitKCFI_CHECK_Thumb1(Register AddrReg, int64_t Type,
   unsigned ScratchReg = ARM::R2;
   unsigned TempReg = ARM::R3;
 
-  // Check if r3 is live and needs to be spilled.
-  bool NeedSpillR3 = isRegisterLiveInCall(Call, ARM::R3);
+  // Check if r3 is live (as an argument or the callee itself) and needs to be
+  // spilled.
+  bool NeedSpillR3 =
+      (AddrReg == ARM::R3) || isRegisterLiveInCall(Call, ARM::R3);
 
   // Spill r3 if needed
   if (NeedSpillR3) {
@@ -1776,8 +1778,10 @@ void ARMAsmPrinter::EmitKCFI_CHECK_Thumb1(Register AddrReg, int64_t Type,
         MCInstBuilder(ARM::tPUSH).addImm(ARMCC::AL).addReg(0).addReg(ARM::R3));
   }
 
-  // Check if r2 is live and needs to be spilled.
-  bool NeedSpillR2 = isRegisterLiveInCall(Call, ARM::R2);
+  // Check if r2 is live (as an argument or the callee itself) and needs to be
+  // spilled.
+  bool NeedSpillR2 =
+      (AddrReg == ARM::R2) || isRegisterLiveInCall(Call, ARM::R2);
 
   // Push R2 if it's live
   if (NeedSpillR2) {
@@ -1786,7 +1790,24 @@ void ARMAsmPrinter::EmitKCFI_CHECK_Thumb1(Register AddrReg, int64_t Type,
         MCInstBuilder(ARM::tPUSH).addImm(ARMCC::AL).addReg(0).addReg(ARM::R2));
   }
 
-  // Clear bit 0 from target address
+  // Copy target into scratch (R2) before writing TempReg (R3), in case
+  // AddrReg == R3. Pre-ARMv6 Thumb1 lacks low-to-low tMOVr, so use tMOVSr.
+  if (AddrReg != ScratchReg) {
+    const ARMSubtarget &STI = MF->getSubtarget<ARMSubtarget>();
+    if (!STI.hasV6Ops() && isARMLowRegister(AddrReg)) {
+      EmitToStreamer(
+          *OutStreamer,
+          MCInstBuilder(ARM::tMOVSr).addReg(ScratchReg).addReg(AddrReg));
+    } else {
+      EmitToStreamer(*OutStreamer, MCInstBuilder(ARM::tMOVr)
+                                       .addReg(ScratchReg)
+                                       .addReg(AddrReg)
+                                       .addImm(ARMCC::AL)
+                                       .addReg(0));
+    }
+  }
+
+  // Clear bit 0 from target address.
   // TempReg (R3) is used first as helper for BIC, then later for building type
   // hash.
 
@@ -1797,12 +1818,6 @@ void ARMAsmPrinter::EmitKCFI_CHECK_Thumb1(Register AddrReg, int64_t Type,
                                    .addImm(1)
                                    .addImm(ARMCC::AL)
                                    .addReg(0));
-
-  // mov scratch, target
-  EmitToStreamer(*OutStreamer, MCInstBuilder(ARM::tMOVr)
-                                   .addReg(ScratchReg)
-                                   .addReg(AddrReg)
-                                   .addImm(ARMCC::AL));
 
   // bics scratch, temp (scratch = scratch & ~temp)
   EmitToStreamer(*OutStreamer, MCInstBuilder(ARM::tBIC)

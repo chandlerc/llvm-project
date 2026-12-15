@@ -200,7 +200,7 @@ void llvm::removeFromUsedLists(Module &M,
 }
 
 void llvm::setKCFIType(Module &M, Function &F, StringRef MangledType) {
-  if (!M.getModuleFlag("kcfi"))
+  if (!M.hasKCFI() && !M.hasUCFI())
     return;
   // Matches CodeGenModule::CreateKCFITypeId in Clang.
   LLVMContext &Ctx = M.getContext();

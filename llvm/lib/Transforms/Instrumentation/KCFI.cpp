@@ -103,9 +103,12 @@ static bool lowerTrapBundles(Function &F) {
   // and the function start. As we don't know the size of the emitted nops,
   // don't allow this attribute with generic lowering.
   if (F.hasFnAttribute("patchable-function-prefix"))
-    Ctx.diagnose(
-        DiagnosticInfoKCFI("-fpatchable-function-entry=N,M, where M>0 is not "
-                           "compatible with -fsanitize=kcfi on this target"));
+    Ctx.diagnose(DiagnosticInfoKCFI(
+        (M.hasUCFI() && !M.hasKCFI())
+            ? "-fpatchable-function-entry=N,M, where M>0 is not "
+              "compatible with -fsanitize=ucfi on this target"
+            : "-fpatchable-function-entry=N,M, where M>0 is not "
+              "compatible with -fsanitize=kcfi on this target"));
 
   IntegerType *Int32Ty = Type::getInt32Ty(Ctx);
   MDNode *VeryUnlikelyWeights = MDBuilder(Ctx).createUnlikelyBranchWeights();
@@ -117,7 +120,8 @@ static bool lowerTrapBundles(Function &F) {
 }
 
 PreservedAnalyses KCFIPass::run(Function &F, FunctionAnalysisManager &AM) {
-  if (!F.getParent()->getModuleFlag("kcfi"))
+  const Module *M = F.getParent();
+  if (!M->hasKCFI() && !M->hasUCFI())
     return PreservedAnalyses::all();
 
   if (!lowerTrapBundles(F))

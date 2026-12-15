@@ -548,7 +548,8 @@ void RISCVPassConfig::addPreEmitPass2() {
 
   // KCFI indirect call checks are lowered to a bundle.
   addPass(createUnpackMachineBundlesLegacy([&](const MachineFunction &MF) {
-    return MF.getFunction().getParent()->getModuleFlag("kcfi");
+    const Module *M = MF.getFunction().getParent();
+    return M->hasKCFI() || M->hasUCFI();
   }));
 
   if (CLOpts.enable_cfi_instr_inserter)
