@@ -439,6 +439,40 @@ bool SanitizerArgs::needsLTO() const {
   return static_cast<bool>(Sanitizers.Mask & NeedsLTO);
 }
 
+static bool hasEffectivePointerAuthCalls(const ToolChain &TC,
+                                         const llvm::opt::ArgList &Args) {
+  const llvm::Triple &Triple = TC.getTriple();
+  if (!Triple.isAArch64())
+    return false;
+
+  if (Triple.isOSDarwin())
+    return Args.hasFlagNoClaim(options::OPT_fptrauth_calls,
+                               options::OPT_fno_ptrauth_calls,
+                               /*Default=*/Triple.isArm64e());
+
+  // Match MachO::addClangTargetOptions (which enables -fptrauth-calls only when
+  // neither flag is passed) and Clang::AddAArch64TargetArgs (which only
+  // forwards an explicit -fptrauth-calls on Darwin, not bare Mach-O).
+  if (Triple.isOSBinFormatMachO() && Triple.isArm64e())
+    return !Args.hasArgNoClaim(options::OPT_fptrauth_calls,
+                               options::OPT_fno_ptrauth_calls);
+
+  if (Triple.isOSLinux()) {
+    bool IsPAuthTest = Triple.getEnvironment() == llvm::Triple::PAuthTest;
+    if (!IsPAuthTest &&
+        Triple.getEnvironment() == llvm::Triple::UnknownEnvironment) {
+      if (const Arg *ABIArg = Args.getLastArgNoClaim(options::OPT_mabi_EQ))
+        IsPAuthTest = StringRef(ABIArg->getValue()) == "pauthtest";
+    }
+    if (IsPAuthTest)
+      return Args.hasFlagNoClaim(options::OPT_fptrauth_calls,
+                                 options::OPT_fno_ptrauth_calls,
+                                 /*Default=*/true);
+  }
+
+  return false;
+}
+
 SanitizerArgs::SanitizerArgs(const ToolChain &TC,
                              const llvm::opt::ArgList &Args,
                              bool DiagnoseErrors, bool DiagnoseBoundArchErrors,
@@ -476,6 +510,7 @@ SanitizerArgs::SanitizerArgs(const ToolChain &TC,
   SanitizerMask TrappingKinds = parseSanitizeTrapArgs(D, Args, DiagnoseErrors);
   SanitizerMask InvalidTrappingKinds = TrappingKinds & NotAllowedWithTrap;
   const llvm::Triple &Triple = TC.getTriple();
+  const bool HasPtrAuthCalls = hasEffectivePointerAuthCalls(TC, Args);
 
   MinimalRuntime =
       Args.hasFlag(options::OPT_fsanitize_minimal_runtime,
@@ -878,6 +913,14 @@ SanitizerArgs::SanitizerArgs(const ToolChain &TC,
       }
     }
   }
+
+  if (HasPtrAuthCalls && (Kinds & SanitizerKind::KCFI)) {
+    if (DiagnoseErrors)
+      D.Diag(clang::diag::err_drv_argument_not_allowed_with)
+          << lastArgumentForMask(D, Args, SanitizerKind::KCFI)
+          << "-fptrauth-calls";
+    Kinds &= ~SanitizerKind::KCFI;
+  }
   // FIXME: Currently -fsanitize=leak is silently ignored in the presence of
   // -fsanitize=address. Perhaps it should print an error, or perhaps
   // -f(-no)sanitize=leak should change whether leak detection is enabled by
@@ -1018,8 +1061,13 @@ SanitizerArgs::SanitizerArgs(const ToolChain &TC,
 
     KcfiArity = Args.hasArg(options::OPT_fsanitize_kcfi_arity);
 
-    if (const Arg *A = Args.getLastArg(options::OPT_fsanitize_kcfi_hash_EQ))
-      KcfiHash = A->getValue();
+    if (const Arg *A = Args.getLastArg(options::OPT_fsanitize_kcfi_hash_EQ)) {
+      StringRef S = A->getValue();
+      if (S == "xxHash64" || S == "FNV-1a")
+        KcfiHash = S.str();
+      else if (DiagnoseErrors)
+        D.Diag(clang::diag::err_drv_invalid_value) << A->getAsString(Args) << S;
+    }
 
     if (AllAddedKinds & SanitizerKind::CFI && DiagnoseErrors)
       D.Diag(diag::err_drv_argument_not_allowed_with)
@@ -1621,13 +1669,15 @@ void SanitizerArgs::addArgs(const ToolChain &TC, const llvm::opt::ArgList &Args,
   if (CfiCrossDso)
     CmdArgs.push_back("-fsanitize-cfi-cross-dso");
 
-  if (CfiICallGeneralizePointers)
+  if (CfiICallGeneralizePointers &&
+      Sanitizers.hasOneOf(SanitizerKind::CFI | SanitizerKind::KCFI))
     CmdArgs.push_back("-fsanitize-cfi-icall-generalize-pointers");
 
-  if (CfiICallNormalizeIntegers)
+  if (CfiICallNormalizeIntegers &&
+      Sanitizers.hasOneOf(SanitizerKind::CFI | SanitizerKind::KCFI))
     CmdArgs.push_back("-fsanitize-cfi-icall-experimental-normalize-integers");
 
-  if (KcfiArity) {
+  if (KcfiArity && Sanitizers.has(SanitizerKind::KCFI)) {
     if (!TC.getTriple().isOSLinux() || !TC.getTriple().isArch64Bit()) {
       TC.getDriver().Diag(clang::diag::err_drv_kcfi_arity_unsupported_target)
           << TC.getTriple().str();
@@ -1635,7 +1685,7 @@ void SanitizerArgs::addArgs(const ToolChain &TC, const llvm::opt::ArgList &Args,
     CmdArgs.push_back("-fsanitize-kcfi-arity");
   }
 
-  if (KcfiHash)
+  if (KcfiHash && Sanitizers.has(SanitizerKind::KCFI))
     CmdArgs.push_back(Args.MakeArgString("-fsanitize-kcfi-hash=" + *KcfiHash));
 
   if (CfiCanonicalJumpTables)

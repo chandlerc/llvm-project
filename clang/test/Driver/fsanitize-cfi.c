@@ -117,10 +117,13 @@
 // CHECK-KCFI-HASH-LAST:     "-fsanitize-kcfi-hash=FNV-1a"
 // CHECK-KCFI-HASH-LAST-NOT: "-fsanitize-kcfi-hash=xxHash64"
 
-// An explicitly empty value is still forwarded (not dropped) so cc1 can
-// diagnose it.
-// RUN: %clang --target=x86_64-linux-gnu -fsanitize=kcfi -fsanitize-kcfi-hash= %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-KCFI-HASH-EMPTY
-// CHECK-KCFI-HASH-EMPTY: "-fsanitize-kcfi-hash="
+// Invalid and empty values for -fsanitize-kcfi-hash= are diagnosed by the
+// driver, including when -fsanitize=kcfi is later disabled.
+// RUN: not %clang --target=x86_64-linux-gnu -fsanitize=kcfi -fsanitize-kcfi-hash= %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-KCFI-HASH-EMPTY
+// CHECK-KCFI-HASH-EMPTY: error: invalid value '' in '-fsanitize-kcfi-hash='
+// RUN: not %clang --target=x86_64-linux-gnu -fsanitize=kcfi -fsanitize-kcfi-hash=bogus %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-KCFI-HASH-BAD
+// RUN: not %clang --target=x86_64-linux-gnu -fsanitize=kcfi -fno-sanitize=kcfi -fsanitize-kcfi-hash=bogus %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-KCFI-HASH-BAD
+// CHECK-KCFI-HASH-BAD: error: invalid value 'bogus' in '-fsanitize-kcfi-hash=bogus'
 
 // Without -fsanitize=kcfi, -fsanitize-kcfi-hash= is unused.
 // RUN: %clang --target=x86_64-linux-gnu -fsanitize-kcfi-hash=FNV-1a %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-KCFI-HASH-UNUSED
@@ -132,3 +135,47 @@
 // RUN: %clang --target=x86_64-linux-gnu -fsanitize-kcfi-hash=FNV-1a %t.o -### 2>&1 | FileCheck %s --check-prefix=CHECK-KCFI-HASH-LINK
 // RUN: %clang --target=x86_64-linux-gnu -fsanitize=kcfi -fsanitize-kcfi-hash=FNV-1a %t.o -### 2>&1 | FileCheck %s --check-prefix=CHECK-KCFI-HASH-LINK
 // CHECK-KCFI-HASH-LINK-NOT: argument unused during compilation
+
+// Disabled -fsanitize=kcfi must not leak KCFI flags to cc1, even when another
+// sanitizer remains active (avoiding the empty-Sanitizers early return).
+// RUN: %clang --target=x86_64-linux-gnu -fsanitize=null,kcfi -fno-sanitize=kcfi \
+// RUN:   -fsanitize-kcfi-arity -fsanitize-kcfi-hash=FNV-1a \
+// RUN:   -fsanitize-cfi-icall-generalize-pointers \
+// RUN:   -fsanitize-cfi-icall-experimental-normalize-integers \
+// RUN:   -Werror -c %s -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=CHECK-KCFI-DISABLED \
+// RUN:       --implicit-check-not=-fsanitize= \
+// RUN:       --implicit-check-not=-fsanitize-kcfi-arity \
+// RUN:       --implicit-check-not=-fsanitize-kcfi-hash= \
+// RUN:       --implicit-check-not=-fsanitize-cfi-icall-generalize-pointers \
+// RUN:       --implicit-check-not=-fsanitize-cfi-icall-experimental-normalize-integers
+// CHECK-KCFI-DISABLED: "-fsanitize=null"
+
+// -fsanitize=kcfi is incompatible with pointer authentication calls.
+// RUN: not %clang --target=arm64e-apple-macos -fsanitize=kcfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-KCFI-PTRAUTH
+// RUN: not %clang --target=arm64-apple-macos -fptrauth-calls -fsanitize=kcfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-KCFI-PTRAUTH
+// RUN: not %clang --target=aarch64-linux-pauthtest -fsanitize=kcfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-KCFI-PTRAUTH
+// RUN: not %clang --target=aarch64-linux -mabi=pauthtest -fsanitize=kcfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-KCFI-PTRAUTH
+// CHECK-KCFI-PTRAUTH: error: invalid argument '-fsanitize=kcfi' not allowed with '-fptrauth-calls'
+
+// Disabling -fptrauth-calls allows -fsanitize=kcfi again.
+// RUN: %clang --target=aarch64-linux-pauthtest -fno-ptrauth-calls -fsanitize=kcfi %s -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=CHECK-KCFI-NO-PTRAUTH \
+// RUN:       --implicit-check-not=-fptrauth-calls
+// CHECK-KCFI-NO-PTRAUTH: "-fsanitize=kcfi"
+
+// Targets without hash-based CFI support reject -fsanitize=kcfi.
+// RUN: not %clang --target=wasm32-unknown-unknown -fsanitize=kcfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-KCFI-WASM
+// CHECK-KCFI-WASM: error: unsupported option '-fsanitize=kcfi' for target 'wasm32-unknown-unknown'
+// RUN: not %clang --target=amdgcn-amd-amdhsa -fsanitize=kcfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-KCFI-AMDGPU
+// CHECK-KCFI-AMDGPU: error: unsupported option '-fsanitize=kcfi' for target 'amdgcn-amd-amdhsa'
+// RUN: not %clang --target=spirv64-unknown-unknown -fsanitize=kcfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-KCFI-SPIRV
+// CHECK-KCFI-SPIRV: error: unsupported option '-fsanitize=kcfi' for target 'spirv64-unknown-unknown'
+// RUN: not %clang --target=bpf -fsanitize=kcfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-KCFI-BPF
+// CHECK-KCFI-BPF: error: unsupported option '-fsanitize=kcfi' for target 'bpf'
+// RUN: not %clang --target=dxil-pc-shadermodel6.0-library -fsanitize=kcfi -c %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-KCFI-DXIL
+// CHECK-KCFI-DXIL: error: unsupported option '-fsanitize=kcfi' for target 'dxilv1.0-pc-shadermodel6.0-library'
+// RUN: %clang --target=x86_64-linux-gnu -x hip --offload=spirv64 --cuda-device-only -fgpu-rdc -nogpulib -nogpuinc -fsanitize=kcfi -c %s -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=CHECK-KCFI-HIPSPV --implicit-check-not=-fsanitize=
+// CHECK-KCFI-HIPSPV: warning: ignoring 'kcfi' in '-fsanitize=kcfi' option as it is not currently supported for target 'spirv64'
+// CHECK-KCFI-HIPSPV: "-cc1" "-triple" "spirv64"

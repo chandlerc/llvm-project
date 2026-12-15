@@ -9,6 +9,10 @@ define void @test_kcfi_bundle(i64 %arg0, i32 %arg1, ptr %arg2) {
 ; CHECK-NEXT: call void %arg2() [ "kcfi"(i64 42) ]
   call void %arg2() [ "kcfi"(i64 42) ]
 
+; CHECK: Call cannot have both kcfi and ptrauth operand bundles
+; CHECK-NEXT: call void %arg2() [ "kcfi"(i32 42), "ptrauth"(i32 0, i64 0) ]
+  call void %arg2() [ "kcfi"(i32 42), "ptrauth"(i32 0, i64 0) ]
+
 ; CHECK-NOT: call void
   call void %arg2() [ "kcfi"(i32 42) ] ; OK
   call void %arg2() [ "kcfi"(i32 42) ] ; OK

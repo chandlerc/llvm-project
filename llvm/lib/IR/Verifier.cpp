@@ -4600,6 +4600,8 @@ void Verifier::visitCallBase(CallBase &Call) {
   // Verify that callee and callsite agree on whether to use pointer auth.
   Check(!(Call.getCalledFunction() && FoundPtrauthBundle),
         "Direct call cannot have a ptrauth bundle", Call);
+  Check(!(FoundKCFIBundle && FoundPtrauthBundle),
+        "Call cannot have both kcfi and ptrauth operand bundles", Call);
 
   // Verify that each inlinable callsite of a debug-info-bearing function in a
   // debug-info-bearing function has a debug location attached to it. Failure to

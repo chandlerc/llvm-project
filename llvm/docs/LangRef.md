@@ -3489,8 +3489,9 @@ bundle attribute. For example:
 call void %0() ["kcfi"(i32 1234)]
 ```
 
-Clang emits KCFI operand bundles and the necessary metadata with
-`-fsanitize=ucfi` and `-fsanitize=kcfi`.
+A `"kcfi"` operand bundle cannot be combined with a `"ptrauth"` operand bundle
+on the same call. Clang emits KCFI operand bundles and the necessary metadata
+with `-fsanitize=ucfi` and `-fsanitize=kcfi`.
 
 (convergencectrl)=
 
