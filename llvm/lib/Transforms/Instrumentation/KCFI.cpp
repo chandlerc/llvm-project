@@ -44,20 +44,20 @@ public:
 };
 } // namespace
 
-static void lowerTrapCheck(CallInst *CI, const Triple &T, IntegerType *Int32Ty,
+static void lowerTrapCheck(CallBase *CB, const Triple &T, IntegerType *Int32Ty,
                            MDNode *VeryUnlikelyWeights) {
   // Get the expected hash value.
   const uint32_t ExpectedHash =
-      cast<ConstantInt>(CI->getOperandBundle(LLVMContext::OB_kcfi)->Inputs[0])
+      cast<ConstantInt>(CB->getOperandBundle(LLVMContext::OB_kcfi)->Inputs[0])
           ->getZExtValue();
 
   // Drop the KCFI operand bundle.
-  CallBase *Call = CallBase::removeOperandBundle(CI, LLVMContext::OB_kcfi,
-                                                 CI->getIterator());
-  assert(Call != CI);
-  Call->copyMetadata(*CI);
-  CI->replaceAllUsesWith(Call);
-  CI->eraseFromParent();
+  CallBase *Call = CallBase::removeOperandBundle(CB, LLVMContext::OB_kcfi,
+                                                 CB->getIterator());
+  assert(Call != CB);
+  Call->copyMetadata(*CB);
+  CB->replaceAllUsesWith(Call);
+  CB->eraseFromParent();
 
   if (!Call->isIndirectCall())
     return;
@@ -86,12 +86,12 @@ static void lowerTrapCheck(CallInst *CI, const Triple &T, IntegerType *Int32Ty,
 }
 
 static bool lowerTrapBundles(Function &F) {
-  // Find call instructions with KCFI operand bundles.
-  SmallVector<CallInst *> TrapCalls;
+  // Find call and invoke instructions with KCFI operand bundles.
+  SmallVector<CallBase *> TrapCalls;
   for (Instruction &I : instructions(F)) {
-    if (auto *CI = dyn_cast<CallInst>(&I))
-      if (CI->getOperandBundle(LLVMContext::OB_kcfi))
-        TrapCalls.push_back(CI);
+    if (auto *CB = dyn_cast<CallBase>(&I))
+      if (CB->getOperandBundle(LLVMContext::OB_kcfi))
+        TrapCalls.push_back(CB);
   }
 
   if (TrapCalls.empty())
@@ -111,8 +111,8 @@ static bool lowerTrapBundles(Function &F) {
   MDNode *VeryUnlikelyWeights = MDBuilder(Ctx).createUnlikelyBranchWeights();
   Triple T(M.getTargetTriple());
 
-  for (CallInst *CI : TrapCalls)
-    lowerTrapCheck(CI, T, Int32Ty, VeryUnlikelyWeights);
+  for (CallBase *CB : TrapCalls)
+    lowerTrapCheck(CB, T, Int32Ty, VeryUnlikelyWeights);
   return true;
 }
 
