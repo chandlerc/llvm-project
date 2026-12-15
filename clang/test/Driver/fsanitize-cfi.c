@@ -179,3 +179,180 @@
 // RUN:   | FileCheck %s --check-prefix=CHECK-KCFI-HIPSPV --implicit-check-not=-fsanitize=
 // CHECK-KCFI-HIPSPV: warning: ignoring 'kcfi' in '-fsanitize=kcfi' option as it is not currently supported for target 'spirv64'
 // CHECK-KCFI-HIPSPV: "-cc1" "-triple" "spirv64"
+
+// -fsanitize=ucfi expands to -fsanitize=ucfi-icall with trapping enabled by
+// default on supported ELF targets without requiring LTO.
+// DEFINE: %{check-ucfi} = FileCheck %s --check-prefix=CHECK-UCFI --implicit-check-not=-emit-llvm-bc --implicit-check-not=-fsanitize-recover=
+// RUN: %clang --target=x86_64-linux-gnu -fsanitize=ucfi %s -### 2>&1 | %{check-ucfi}
+// RUN: %clang --target=aarch64-linux-gnu -fsanitize=ucfi %s -### 2>&1 | %{check-ucfi}
+// RUN: %clang --target=arm-linux-gnueabihf -fsanitize=ucfi %s -### 2>&1 | %{check-ucfi}
+// RUN: %clang --target=thumbv7-linux-gnueabihf -fsanitize=ucfi %s -### 2>&1 | %{check-ucfi}
+// RUN: %clang --target=riscv32-linux-gnu -fsanitize=ucfi %s -### 2>&1 | %{check-ucfi}
+// RUN: %clang --target=riscv64-linux-gnu -fsanitize=ucfi %s -### 2>&1 | %{check-ucfi}
+// RUN: %clang --target=hexagon-unknown-linux-musl -fsanitize=ucfi %s -### 2>&1 | %{check-ucfi}
+// RUN: %clang --target=x86_64-linux-gnu -fsanitize=ucfi-icall %s -### 2>&1 | %{check-ucfi}
+// RUN: %clang --target=arm64e-unknown-linux-gnu -fsanitize=ucfi %s -### 2>&1 | %{check-ucfi}
+// RUN: %clang --target=aarch64-linux-pauthtest -fno-ptrauth-calls -fsanitize=ucfi %s -### 2>&1 | %{check-ucfi} --implicit-check-not=-fptrauth-calls
+// CHECK-UCFI: "-fsanitize=ucfi-icall"
+// CHECK-UCFI-SAME: "-fsanitize-trap=ucfi-icall"
+
+// -fsanitize=ucfi accepts -fsanitize-trap=ucfi and -fno-sanitize-recover=ucfi,
+// and rejects disabling traps or enabling recovery.
+// RUN: %clang --target=x86_64-linux-gnu -fsanitize=ucfi -fsanitize-trap=ucfi -fno-sanitize-recover=ucfi %s -### 2>&1 | %{check-ucfi}
+// RUN: not %clang --target=x86_64-linux-gnu -fsanitize=ucfi -fno-sanitize-trap=ucfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-NOTRAP
+// CHECK-UCFI-NOTRAP: error: unsupported argument 'ucfi' to option '-fno-sanitize-trap='
+// RUN: not %clang --target=x86_64-linux-gnu -fsanitize=ucfi -fno-sanitize-trap=ucfi-icall %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-ICALL-NOTRAP
+// CHECK-UCFI-ICALL-NOTRAP: error: unsupported argument 'ucfi-icall' to option '-fno-sanitize-trap='
+// RUN: not %clang --target=x86_64-linux-gnu -fsanitize=ucfi -fsanitize-recover=ucfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-RECOVER
+// CHECK-UCFI-RECOVER: error: unsupported argument 'ucfi' to option '-fsanitize-recover='
+// RUN: not %clang --target=x86_64-linux-gnu -fsanitize=ucfi -fsanitize-recover=ucfi-icall %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-ICALL-RECOVER
+// CHECK-UCFI-ICALL-RECOVER: error: unsupported argument 'ucfi-icall' to option '-fsanitize-recover='
+
+// Shared icall options and -fsanitize-kcfi-hash= apply to -fsanitize=ucfi,
+// while -fsanitize-kcfi-arity remains KCFI-only.
+// RUN: %clang --target=x86_64-linux-gnu -fsanitize=ucfi -fsanitize-cfi-icall-generalize-pointers -fsanitize-cfi-icall-experimental-normalize-integers -fsanitize-kcfi-hash=FNV-1a %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-OPTS
+// CHECK-UCFI-OPTS: "-fsanitize=ucfi-icall"
+// CHECK-UCFI-OPTS-SAME: "-fsanitize-cfi-icall-generalize-pointers"
+// CHECK-UCFI-OPTS-SAME: "-fsanitize-cfi-icall-experimental-normalize-integers"
+// CHECK-UCFI-OPTS-SAME: "-fsanitize-kcfi-hash=FNV-1a"
+
+// RUN: %clang --target=x86_64-linux-gnu -fsanitize=ucfi -fsanitize-kcfi-arity %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-NO-ARITY
+// CHECK-UCFI-NO-ARITY: warning: argument unused during compilation: '-fsanitize-kcfi-arity'
+// CHECK-UCFI-NO-ARITY-NOT: "-fsanitize-kcfi-arity"
+
+// Previously-enabled-then-disabled kcfi or cfi must not leak their
+// mode-specific flags into a -fsanitize=ucfi compilation.
+// RUN: %clang --target=x86_64-linux-gnu -fsanitize=kcfi -fno-sanitize=kcfi -fsanitize=ucfi -fsanitize-kcfi-arity -Werror -c %s -### 2>&1 \
+// RUN:   | %{check-ucfi} --implicit-check-not=-fsanitize-kcfi-arity
+// RUN: %clang --target=x86_64-linux-gnu -fsanitize=cfi -fno-sanitize=cfi -fsanitize=ucfi -Werror -c %s -### 2>&1 \
+// RUN:   | %{check-ucfi} --implicit-check-not=-fsanitize-cfi-canonical-jump-tables
+
+// Disabling every leaf of -fsanitize=ucfi clears the group bit so no empty
+// -fsanitize= flag or spurious target/execute-only error is emitted.
+// RUN: %clang --target=x86_64-linux-gnu -fsanitize=ucfi -fno-sanitize=ucfi-icall -c %s -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=CHECK-UCFI-CLEARED --implicit-check-not=error: --implicit-check-not=-fsanitize= --implicit-check-not=-fno-sanitize-memory-param-retval
+// RUN: %clang --target=aarch64-linux-gnu -fsanitize=ucfi -fno-sanitize=ucfi-icall -mexecute-only -c %s -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=CHECK-UCFI-CLEARED --implicit-check-not=error: --implicit-check-not=-fsanitize= --implicit-check-not=-fno-sanitize-memory-param-retval
+// RUN: %clang --target=arm64-apple-macos -fsanitize=ucfi -fno-sanitize=ucfi-icall -c %s -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=CHECK-UCFI-CLEARED --implicit-check-not=error: --implicit-check-not=-fsanitize= --implicit-check-not=-fno-sanitize-memory-param-retval
+// CHECK-UCFI-CLEARED: "-cc1"
+
+// -fsanitize=ucfi is compatible with minimal runtime and sanitizer coverage.
+// RUN: %clang --target=x86_64-linux-gnu -fsanitize=ucfi -fsanitize-minimal-runtime -fsanitize-coverage=func,trace-pc %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-MINRT-COV
+// CHECK-UCFI-MINRT-COV: "-fsanitize-coverage-type=1"
+// CHECK-UCFI-MINRT-COV-SAME: "-fsanitize=ucfi-icall"
+// CHECK-UCFI-MINRT-COV-SAME: "-fsanitize-minimal-runtime"
+
+// -fsanitize=ucfi incompatibilities.
+// RUN: not %clang --target=x86_64-linux-gnu -fsanitize=ucfi -fsanitize=cfi -flto -fvisibility=hidden %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-NOCFI
+// CHECK-UCFI-NOCFI: error: invalid argument '-fsanitize=ucfi' not allowed with '-fsanitize=cfi'
+// RUN: not %clang --target=x86_64-linux-gnu -fsanitize=ucfi,kcfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-NOKCFI
+// CHECK-UCFI-NOKCFI: error: invalid argument '-fsanitize=ucfi' not allowed with '-fsanitize=kcfi'
+// RUN: not %clang --target=x86_64-linux-gnu -fsanitize=ucfi,function %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-NOFUNC
+// RUN: not %clang --target=x86_64-linux-gnu -fsanitize=ucfi,undefined -fsanitize=function %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-NOFUNC
+// RUN: not %clang --target=x86_64-linux-gnu -fsanitize=ucfi -fsanitize=function -fsanitize=undefined %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-NOFUNC
+// RUN: not %clang --target=x86_64-linux-gnu -fsanitize=ucfi,undefined,function %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-NOFUNC
+// CHECK-UCFI-NOFUNC: error: invalid argument '-fsanitize=ucfi' not allowed with '-fsanitize=function'
+
+// Combining -fsanitize=ucfi with -fsanitize=undefined silently drops the
+// implicit -fsanitize=function check.
+// RUN: %clang --target=x86_64-linux-gnu -fsanitize=ucfi,undefined %s -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=CHECK-UCFI-UNDEFINED --implicit-check-not=error:
+// CHECK-UCFI-UNDEFINED-NOT: {{[=,]}}function{{[,"]}}
+// CHECK-UCFI-UNDEFINED: "-fsanitize=
+// CHECK-UCFI-UNDEFINED-NOT: "
+// CHECK-UCFI-UNDEFINED-NOT: function
+// CHECK-UCFI-UNDEFINED-SAME: ucfi-icall
+// CHECK-UCFI-UNDEFINED-NOT: {{[=,]}}function{{[,"]}}
+
+// On targets with active -fptrauth-calls, -fsanitize=ucfi defers to hardware
+// pointer authentication while still enforcing incompatibilities, validating
+// -fsanitize-kcfi-hash=, and claiming shared icall options cleanly.
+// DEFINE: %{check-ucfi-ptrauth} = FileCheck %s --check-prefix=CHECK-UCFI-PTRAUTH \
+// DEFINE:   --implicit-check-not=warning: --implicit-check-not=error: \
+// DEFINE:   --implicit-check-not=-fsanitize= --implicit-check-not=-fsanitize-trap= \
+// DEFINE:   --implicit-check-not=-fsanitize-recover= --implicit-check-not=-fsanitize-kcfi-hash= \
+// DEFINE:   --implicit-check-not=-fsanitize-cfi-icall- --implicit-check-not=-fno-sanitize-memory-param-retval
+// RUN: %clang --target=arm64e-apple-macos -fsanitize=ucfi %s -### 2>&1 | %{check-ucfi-ptrauth}
+// RUN: %clang --target=arm64-apple-macos -fptrauth-calls -fsanitize=ucfi %s -### 2>&1 | %{check-ucfi-ptrauth}
+// RUN: %clang --target=aarch64-linux-pauthtest -fsanitize=ucfi %s -### 2>&1 | %{check-ucfi-ptrauth}
+// RUN: %clang --target=aarch64-linux -mabi=pauthtest -fsanitize=ucfi %s -### 2>&1 | %{check-ucfi-ptrauth}
+// RUN: %clang --target=arm64e-apple-macos -fsanitize=ucfi -fsanitize-cfi-icall-generalize-pointers -fsanitize-cfi-icall-experimental-normalize-integers -fsanitize-kcfi-hash=FNV-1a -Werror %s -### 2>&1 | %{check-ucfi-ptrauth}
+// CHECK-UCFI-PTRAUTH: "-fptrauth-calls"
+
+// Deferred -fsanitize=ucfi must not leak ucfi or shared hash/icall flags even
+// when another sanitizer stays active, and must still validate -fsanitize-kcfi-hash=.
+// RUN: %clang --target=arm64e-apple-macos -fsanitize=ucfi,null \
+// RUN:   -fsanitize-cfi-icall-generalize-pointers \
+// RUN:   -fsanitize-cfi-icall-experimental-normalize-integers \
+// RUN:   -fsanitize-kcfi-hash=FNV-1a -Werror -c %s -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=CHECK-UCFI-PTRAUTH-NULL \
+// RUN:       --implicit-check-not=-fsanitize= \
+// RUN:       --implicit-check-not=-fsanitize-trap= \
+// RUN:       --implicit-check-not=-fsanitize-kcfi-hash= \
+// RUN:       --implicit-check-not=-fsanitize-cfi-icall- \
+// RUN:       --implicit-check-not='{{[=,]ucfi}}'
+// CHECK-UCFI-PTRAUTH-NULL: "-fptrauth-calls"
+// CHECK-UCFI-PTRAUTH-NULL-SAME: "-fsanitize=null"
+// RUN: not %clang --target=arm64e-apple-macos -fsanitize=ucfi -fsanitize-kcfi-hash=bogus %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-KCFI-HASH-BAD
+
+// When -fsanitize=ucfi is deferred to pointer authentication,
+// -fsanitize=function remains compatible and active (both via undefined and
+// explicitly).
+// RUN: %clang --target=arm64e-apple-macos -fsanitize=ucfi,undefined -c %s -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=CHECK-UCFI-PTRAUTH-UNDEF \
+// RUN:       --implicit-check-not=error: --implicit-check-not='{{[=,]ucfi}}'
+// CHECK-UCFI-PTRAUTH-UNDEF: "-fptrauth-calls"
+// CHECK-UCFI-PTRAUTH-UNDEF-SAME: "-fsanitize=
+// CHECK-UCFI-PTRAUTH-UNDEF-NOT: "
+// CHECK-UCFI-PTRAUTH-UNDEF-NOT: ucfi
+// CHECK-UCFI-PTRAUTH-UNDEF-SAME: function
+// RUN: %clang --target=arm64e-apple-macos -fsanitize=ucfi,function -c %s -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=CHECK-UCFI-PTRAUTH-FUNC \
+// RUN:       --implicit-check-not=error: --implicit-check-not=-fsanitize= \
+// RUN:       --implicit-check-not='{{[=,]ucfi}}'
+// CHECK-UCFI-PTRAUTH-FUNC: "-fptrauth-calls"
+// CHECK-UCFI-PTRAUTH-FUNC-SAME: "-fsanitize=function"
+
+// Incompatibilities are still diagnosed on pointer-authentication targets.
+// RUN: not %clang --target=arm64e-apple-macos -fsanitize=ucfi,kcfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-NOKCFI
+// RUN: not %clang --target=arm64e-apple-macos -fsanitize=ucfi,cfi -flto -fvisibility=hidden %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-NOCFI
+
+// Non-ELF targets without active -fptrauth-calls and unsupported targets reject
+// -fsanitize=ucfi.
+// RUN: not %clang --target=arm64e-apple-macos -fno-ptrauth-calls -fsanitize=ucfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-ARM64E-NOPTR
+// CHECK-UCFI-ARM64E-NOPTR: error: unsupported option '-fsanitize=ucfi' for target 'arm64e-apple-macos'
+// RUN: not %clang --target=arm64-apple-macos -fsanitize=ucfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-ARM64-MACOS
+// CHECK-UCFI-ARM64-MACOS: error: unsupported option '-fsanitize=ucfi' for target 'arm64-apple-macos'
+// RUN: not %clang --target=x86_64-apple-macos -fsanitize=ucfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-X86-MACOS
+// CHECK-UCFI-X86-MACOS: error: unsupported option '-fsanitize=ucfi' for target 'x86_64-apple-macos'
+// RUN: not %clang --target=x86_64-pc-windows-msvc -fsanitize=ucfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-WIN
+// CHECK-UCFI-WIN: error: unsupported option '-fsanitize=ucfi' for target 'x86_64-pc-windows-msvc'
+// RUN: not %clang --target=wasm32-unknown-unknown -fsanitize=ucfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-WASM
+// CHECK-UCFI-WASM: error: unsupported option '-fsanitize=ucfi' for target 'wasm32-unknown-unknown'
+// RUN: not %clang --target=amdgcn-amd-amdhsa -fsanitize=ucfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-AMDGPU
+// CHECK-UCFI-AMDGPU: error: unsupported option '-fsanitize=ucfi' for target 'amdgcn-amd-amdhsa'
+// RUN: not %clang --target=spirv64-unknown-unknown -fsanitize=ucfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-SPIRV
+// CHECK-UCFI-SPIRV: error: unsupported option '-fsanitize=ucfi' for target 'spirv64-unknown-unknown'
+// RUN: not %clang --target=bpf -fsanitize=ucfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-BPF
+// CHECK-UCFI-BPF: error: unsupported option '-fsanitize=ucfi' for target 'bpf'
+// RUN: not %clang --target=dxil-pc-shadermodel6.0-library -fsanitize=ucfi -c %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-DXIL
+// CHECK-UCFI-DXIL: error: unsupported option '-fsanitize=ucfi' for target 'dxilv1.0-pc-shadermodel6.0-library'
+// RUN: not %clang --target=mips-unknown-linux -fsanitize=ucfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-MIPS
+// CHECK-UCFI-MIPS: error: unsupported option '-fsanitize=ucfi' for target 'mips-unknown-linux'
+// RUN: not %clang --target=loongarch64-unknown-linux-gnu -fsanitize=ucfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UCFI-LOONGARCH
+// CHECK-UCFI-LOONGARCH: error: unsupported option '-fsanitize=ucfi' for target 'loongarch64-unknown-linux-gnu'
+
+// Device-offload compilations report the 'ucfi' group name (not '') and do not
+// forward ucfi to the device cc1 invocation.
+// RUN: %clang --target=x86_64-linux-gnu -x hip --offload-arch=gfx900 --cuda-device-only -nogpulib -nogpuinc --rocm-path=%S/Inputs/rocm -fsanitize=ucfi -c %s -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=CHECK-UCFI-HIP-AMDGCN --implicit-check-not=-fsanitize=
+// CHECK-UCFI-HIP-AMDGCN: warning: ignoring 'ucfi' in '-fsanitize=ucfi' option as it is not currently supported for target 'amdgpu-amd-amdhsa'
+// CHECK-UCFI-HIP-AMDGCN: "-cc1" "-triple" "amdgpu9.00-amd-amdhsa"
+// RUN: not %clang --target=x86_64-linux-gnu -x hip --offload-arch=gfx900 --cuda-device-only -nogpulib -nogpuinc --rocm-path=%S/Inputs/rocm -Xarch_device -fsanitize=ucfi -c %s -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=CHECK-UCFI-HIP-AMDGCN-ERR
+// CHECK-UCFI-HIP-AMDGCN-ERR: error: 'ucfi' in '-fsanitize=ucfi' option is not currently supported for target 'amdgpu-amd-amdhsa'
+// RUN: %clang --target=x86_64-linux-gnu -x hip --offload=spirv64 --cuda-device-only -fgpu-rdc -nogpulib -nogpuinc -fsanitize=ucfi -c %s -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=CHECK-UCFI-HIPSPV --implicit-check-not=-fsanitize=
+// CHECK-UCFI-HIPSPV: warning: ignoring 'ucfi' in '-fsanitize=ucfi' option as it is not currently supported for target 'spirv64'
+// CHECK-UCFI-HIPSPV: "-cc1" "-triple" "spirv64"

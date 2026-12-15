@@ -5261,9 +5261,18 @@ bool CompilerInvocation::CreateFromArgsImpl(
 
   ParseLangArgs(LangOpts, Args, DashX, T, Res.getPreprocessorOpts().Includes,
                 Diags);
-  if (LangOpts.PointerAuthCalls && LangOpts.Sanitize.has(SanitizerKind::KCFI))
-    Diags.Report(diag::err_drv_argument_not_allowed_with)
-        << "-fsanitize=kcfi" << "-fptrauth-calls";
+  if (LangOpts.PointerAuthCalls) {
+    if (SanitizerMask Conflicting =
+            LangOpts.Sanitize.Mask &
+            (SanitizerKind::KCFI | SanitizerKind::UCFI)) {
+      SmallVector<StringRef, 2> Names;
+      SanitizerSet Set;
+      Set.Mask = Conflicting;
+      serializeSanitizerSet(Set, Names);
+      Diags.Report(diag::err_drv_argument_not_allowed_with)
+          << ("-fsanitize=" + llvm::join(Names, ",")) << "-fptrauth-calls";
+    }
+  }
   if (Res.getFrontendOpts().ProgramAction == frontend::RewriteObjC)
     LangOpts.ObjCExceptions = 1;
 

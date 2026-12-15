@@ -1306,7 +1306,7 @@ void CodeGenModule::Release() {
     CodeGenFunction(*this).EmitCfiCheckFail();
     CodeGenFunction(*this).EmitCfiCheckStub();
   }
-  if (LangOpts.Sanitize.has(SanitizerKind::KCFI))
+  if (LangOpts.Sanitize.hasOneOf(SanitizerKind::KCFI | SanitizerKind::UCFI))
     finalizeKCFITypes();
   emitAtAvailableLinkGuard();
   if (Context.getTargetInfo().getTriple().isWasm())
@@ -1659,16 +1659,21 @@ void CodeGenModule::Release() {
                                 CodeGenOpts.UniqueSourceFileIdentifier)));
   }
 
-  if (LangOpts.Sanitize.has(SanitizerKind::KCFI)) {
-    getModule().addModuleFlag(llvm::Module::Override, "kcfi", 1);
-    // KCFI assumes patchable-function-prefix is the same for all indirectly
-    // called functions. Store the expected offset for code generation.
+  if (LangOpts.Sanitize.hasOneOf(SanitizerKind::KCFI | SanitizerKind::UCFI)) {
+    const bool HasKCFI = LangOpts.Sanitize.has(SanitizerKind::KCFI);
+    if (HasKCFI)
+      getModule().addModuleFlag(llvm::Module::Override, "kcfi", 1);
+    if (LangOpts.Sanitize.hasOneOf(SanitizerKind::UCFI))
+      getModule().addModuleFlag(llvm::Module::Override, "ucfi", 1);
+    // Hash-based CFI assumes patchable-function-prefix is the same for all
+    // indirectly called functions. Store the expected offset for code
+    // generation.
     if (CodeGenOpts.PatchableFunctionEntryOffset)
       getModule().addModuleFlag(llvm::Module::Override, "kcfi-offset",
                                 CodeGenOpts.PatchableFunctionEntryOffset);
-    if (CodeGenOpts.SanitizeKcfiArity)
+    if (HasKCFI && CodeGenOpts.SanitizeKcfiArity)
       getModule().addModuleFlag(llvm::Module::Override, "kcfi-arity", 1);
-    // Store the hash algorithm choice for use in LLVM passes
+    // Store the hash algorithm choice for use in LLVM passes.
     getModule().addModuleFlag(
         llvm::Module::Override, "kcfi-hash",
         llvm::MDString::get(
@@ -4015,7 +4020,7 @@ void CodeGenModule::SetFunctionAttributes(GlobalDecl GD, llvm::Function *F,
   if (CodeGenOpts.CallGraphSection)
     createIndirectFunctionTypeMD(FD, F);
 
-  if (LangOpts.Sanitize.has(SanitizerKind::KCFI))
+  if (LangOpts.Sanitize.hasOneOf(SanitizerKind::KCFI | SanitizerKind::UCFI))
     setKCFIType(FD, F);
 
   if (getLangOpts().OpenMP && FD->hasAttr<OMPDeclareSimdDeclAttr>())

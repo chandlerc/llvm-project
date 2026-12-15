@@ -612,21 +612,22 @@ static void addKCFIPass(const Triple &TargetTriple, const LangOptions &LangOpts,
     return;
 
   // Ensure we lower KCFI operand bundles with -O0.
-  PB.registerOptimizerLastEPCallback(
-      [&](ModulePassManager &MPM, OptimizationLevel Level, ThinOrFullLTOPhase) {
-        if (Level == OptimizationLevel::O0 &&
-            LangOpts.Sanitize.has(SanitizerKind::KCFI))
-          MPM.addPass(createModuleToFunctionPassAdaptor(KCFIPass()));
-      });
+  PB.registerOptimizerLastEPCallback([&](ModulePassManager &MPM,
+                                         OptimizationLevel Level,
+                                         ThinOrFullLTOPhase) {
+    if (Level == OptimizationLevel::O0 &&
+        LangOpts.Sanitize.hasOneOf(SanitizerKind::KCFI | SanitizerKind::UCFI))
+      MPM.addPass(createModuleToFunctionPassAdaptor(KCFIPass()));
+  });
 
   // When optimizations are requested, run KCIFPass after InstCombine to
   // avoid unnecessary checks.
-  PB.registerPeepholeEPCallback(
-      [&](FunctionPassManager &FPM, OptimizationLevel Level) {
-        if (Level != OptimizationLevel::O0 &&
-            LangOpts.Sanitize.has(SanitizerKind::KCFI))
-          FPM.addPass(KCFIPass());
-      });
+  PB.registerPeepholeEPCallback([&](FunctionPassManager &FPM,
+                                    OptimizationLevel Level) {
+    if (Level != OptimizationLevel::O0 &&
+        LangOpts.Sanitize.hasOneOf(SanitizerKind::KCFI | SanitizerKind::UCFI))
+      FPM.addPass(KCFIPass());
+  });
 }
 
 static void addSanitizers(const CodeGen::CodeGenCLOptions &CLOpts,

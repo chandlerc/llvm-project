@@ -2015,6 +2015,10 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   modes for `-fsanitize=alloc-token`, selected with
   `-Xclang -falloc-token-mode=<mode>`. These modes derive token IDs from both
   the allocated type and the name of the function containing the allocation.
+- Added `-fsanitize=ucfi` (currently expanding to `-fsanitize=ucfi-icall`) as
+  an LTO-free universal forward-edge control-flow integrity sanitizer group for
+  userspace ELF targets, omitting kernel-specific `.kcfi_traps` metadata and
+  deferring to hardware pointer authentication on ABIs using `-fptrauth-calls`.
 - Fixed `-fsanitize-cfi-icall-experimental-normalize-integers` to only
   normalize `cfi-icall` and `kcfi` function type metadata, leaving C++ class
   vtable, member-pointer, and `-fexperimental-call-graph-section` metadata

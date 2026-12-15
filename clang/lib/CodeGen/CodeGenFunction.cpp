@@ -2919,8 +2919,11 @@ void CodeGenFunction::EmitKCFIOperandBundle(
     return;
 
   if (Callee.getPointerAuthInfo().isSigned()) {
-    CGM.Error(Loc, "'-fsanitize=kcfi' is not supported with "
-                   "pointer-authenticated indirect calls");
+    // Under -fsanitize=ucfi, defer pointer-authenticated indirect calls to
+    // hardware pointer authentication instead of emitting a "kcfi" bundle.
+    if (SanOpts.has(SanitizerKind::KCFI))
+      CGM.Error(Loc, "'-fsanitize=kcfi' is not supported with "
+                     "pointer-authenticated indirect calls");
     return;
   }
 

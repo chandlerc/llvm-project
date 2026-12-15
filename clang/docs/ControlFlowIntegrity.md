@@ -15,22 +15,27 @@ of undefined behavior that can potentially allow attackers to subvert the
 program's control flow. These schemes have been optimized for performance,
 allowing developers to enable them in release builds.
 
-To enable Clang's available CFI schemes, use the flag
-`-fsanitize=cfi`. You can also enable a subset of available
-{ref}`schemes <cfi-schemes>`. As currently implemented, all schemes
-except for `kcfi` rely on link-time optimization (LTO); so it is
-required to specify `-flto` or `-flto=thin`, and the linker used
+For most projects, prefer Clang's LTO-free CFI modes: use `-fsanitize=ucfi`
+for userspace applications and `-fsanitize=kcfi` for operating system kernels
+and other low-level system software. Neither mode requires link-time
+optimization (LTO), and both preserve function address equality across shared
+libraries without jump tables. See {ref}`Available schemes <cfi-schemes>` for
+details and current coverage.
+
+Clang also provides `-fsanitize=cfi`, a whole-program CFI mode (along with
+individual sub-schemes) that relies on LTO. All schemes in the
+`-fsanitize=cfi` group require `-flto` or `-flto=thin`, and the linker used
 must support LTO, for example via the [gold plugin].
 
-To allow the checks to be implemented efficiently, the program must
-be structured such that certain object files are compiled with CFI
+To allow `-fsanitize=cfi` checks to be implemented efficiently, the program
+must be structured such that certain object files are compiled with CFI
 enabled, and are statically linked into the program. This may preclude
 the use of shared libraries in some cases.
 
-The compiler will only produce CFI checks for a class if it can infer hidden
-LTO visibility for that class. LTO visibility is a property of a class that
-is inferred from flags and attributes. For more details, see the documentation
-for {doc}`LTO visibility <LTOVisibility>`.
+Under `-fsanitize=cfi`, the compiler will only produce CFI checks for a class
+if it can infer hidden LTO visibility for that class. LTO visibility is a
+property of a class that is inferred from flags and attributes. For more
+details, see the documentation for {doc}`LTO visibility <LTOVisibility>`.
 
 The `-fsanitize=cfi-{vcall,nvcall,derived-cast,unrelated-cast}` flags
 require that a `-fvisibility=` flag also be specified. This is because the
@@ -42,18 +47,33 @@ When using `-fsanitize=cfi*` with `-flto=thin`, it is recommended
 to reduce link times by passing {option}`-funique-source-file-names <-f[no-]unique-source-file-names>`, provided
 that your program is compatible with it.
 
-Experimental support for {ref}`cross-DSO control flow integrity
-<cfi-cross-dso>` exists that does not require classes to have hidden LTO
-visibility. This cross-DSO support has unstable ABI at this time.
+For `-fsanitize=cfi`, experimental support for {ref}`cross-DSO control flow
+integrity <cfi-cross-dso>` exists that does not require classes to have hidden
+LTO visibility. This cross-DSO support has unstable ABI at this time.
 
 (cfi-schemes)=
 
 ## Available schemes
 
-Available schemes are:
+Clang provides three top-level CFI modes. `-fsanitize=ucfi` and
+`-fsanitize=kcfi` are generally preferred going forward because they do not
+require LTO:
 
-- `-fsanitize=cfi-cast-strict`: Enables {ref}`strict cast checks
-  <cfi-strictness>`.
+- `-fsanitize=ucfi`: Preferred LTO-free {ref}`universal userspace CFI <ucfi>`
+  (currently enabling `-fsanitize=ucfi-icall`, with C++ virtual call and
+  member-function-pointer checks planned) without `.kcfi_traps` or arity
+  checks, deferring to hardware pointer authentication on ABIs using
+  `-fptrauth-calls`.
+- `-fsanitize=kcfi`: Preferred LTO-free {ref}`kernel CFI <kcfi>` for indirect
+  function calls in kernels and low-level system software, preserving kernel
+  ABI layout with inline traps, `.kcfi_traps`, and optional
+  `-fsanitize-kcfi-arity`.
+- `-fsanitize=cfi`: Whole-program, LTO-based CFI covering casts, virtual
+  calls, non-virtual member calls, indirect function calls, and member
+  function pointer calls.
+
+The fine-grained LTO CFI schemes in `-fsanitize=cfi` are:
+
 - `-fsanitize=cfi-derived-cast`: Base-to-derived cast to the wrong
   dynamic type.
 - `-fsanitize=cfi-unrelated-cast`: Cast from `void*` or another
@@ -67,22 +87,36 @@ Available schemes are:
 - `-fsanitize=cfi-mfcall`: Indirect call via a member function pointer with
   wrong dynamic type.
 
-You can use `-fsanitize=cfi` to enable all the schemes and use
-`-fno-sanitize` flag to narrow down the set of schemes as desired.
+In addition, `-fsanitize=cfi-cast-strict` is a separate opt-in modifier (not
+included in `-fsanitize=cfi`) that enables {ref}`strict cast checks
+<cfi-strictness>`.
+
+You can use `-fsanitize=cfi` to enable all the LTO CFI schemes above and use
+the `-fno-sanitize` flag to narrow down the set of schemes as desired.
 For example, you can build your program with
 `-fsanitize=cfi -fno-sanitize=cfi-nvcall,cfi-icall`
-to use all schemes except for non-virtual member function call and indirect call
-checking.
+to use all LTO CFI schemes except for non-virtual member function call and
+indirect call checking.
 
-Remember that you have to provide `-flto` or `-flto=thin` if at
-least one CFI scheme is enabled.
+Remember that you have to provide `-flto` or `-flto=thin` when enabling
+any scheme in the `-fsanitize=cfi` group. `-fsanitize=ucfi` and
+`-fsanitize=kcfi` do not require LTO.
 
 ## Trapping and Diagnostics
 
 By default, CFI will abort the program immediately upon detecting a control
-flow integrity violation. You can use the {ref}`-fno-sanitize-trap=
-<controlling-code-generation>` flag to cause CFI to print a diagnostic
-similar to the one below before the program aborts.
+flow integrity violation.
+
+`-fsanitize=ucfi` currently always traps without UBSan runtime diagnostics or
+recovery, and rejects `-fno-sanitize-trap=ucfi` and `-fsanitize-recover=ucfi`
+(as well as the `ucfi-icall` forms); a diagnostic mode for `-fsanitize=ucfi`
+is planned. `-fsanitize=kcfi` always uses its own inline trap sequence
+without UBSan runtime diagnostics or recovery, and rejects
+`-fsanitize-trap=kcfi` and `-fno-sanitize-recover=kcfi`.
+
+For the LTO-based `-fsanitize=cfi` schemes, you can use the
+{ref}`-fno-sanitize-trap= <controlling-code-generation>` flag to cause CFI to
+print a diagnostic similar to the one below before the program aborts.
 
 ```console
 bad-cast.cpp:109:7: runtime error: control flow integrity check for type 'B' failed during base-to-derived cast (vtable address 0x000000425a50)
@@ -91,9 +125,62 @@ bad-cast.cpp:109:7: runtime error: control flow integrity check for type 'B' fai
               ^
 ```
 
-If diagnostics are enabled, you can also configure CFI to continue program
-execution instead of aborting by using the {ref}`-fsanitize-recover=
-<controlling-code-generation>` flag.
+If diagnostics are enabled, you can also configure `-fsanitize=cfi` schemes to
+continue program execution instead of aborting by using the
+{ref}`-fsanitize-recover= <controlling-code-generation>` flag.
+
+(ucfi)=
+
+## Universal Control Flow Integrity (`-fsanitize=ucfi`)
+
+`-fsanitize=ucfi` is the recommended CFI mode for userspace applications. It
+is a sanitizer group providing LTO-free forward-edge control-flow integrity
+without requiring jump tables or breaking cross-DSO function address
+equality. It currently enables `-fsanitize=ucfi-icall` for non-member
+indirect function calls on supported ELF targets (x86_64, 64-bit AArch64,
+ARM, Thumb, RISC-V, and Hexagon) and currently traps on violations without
+emitting kernel-specific `.kcfi_traps` metadata or supporting
+`-fsanitize-kcfi-arity`. `-fsanitize=ucfi-icall` does not check C++ virtual
+calls or member-function-pointer calls; support for both under
+`-fsanitize=ucfi` is planned. Software uCFI checks are incompatible with
+execute-only memory and with `-fsanitize=function` (when combined with
+`-fsanitize=undefined`, the implicit `function` check is dropped, while an
+explicit `-fsanitize=function` is rejected).
+
+On pointer-authentication ABIs using `-fptrauth-calls` (such as Apple
+`arm64e` and Linux `pauthtest`), `-fsanitize=ucfi` defers to hardware pointer
+authentication rather than layering incompatible software checks, and
+`-fsanitize=function` remains enabled when requested. Individual
+`__ptrauth`-qualified indirect calls are likewise deferred to pointer
+authentication when `-fptrauth-calls` is disabled. Note that deferring to
+pointer authentication carries a different threat model:
+`-fptrauth-function-pointer-type-discrimination` is off by default on both
+Apple `arm64e` and Linux `pauthtest`, so C function pointers use constant
+discriminator zero without type-signature enforcement unless type
+discrimination is explicitly enabled.
+
+(kcfi)=
+
+## Kernel Control Flow Integrity (`-fsanitize=kcfi`)
+
+`-fsanitize=kcfi` is the recommended LTO-free indirect call control-flow
+integrity scheme for low-level system software, such as operating system
+kernels. Unlike `-fsanitize=cfi-icall`, it doesn't require `-flto`, won't
+result in function pointers being replaced with jump table references, and
+never breaks cross-DSO function address equality. KCFI preserves kernel ABI
+layout with inline traps, `.kcfi_traps` metadata, and optional
+`-fsanitize-kcfi-arity`. KCFI is limited to checking function pointers and
+isn't compatible with execute-only memory or pointer-authenticated indirect
+calls (including `-fptrauth-calls` and `__ptrauth`-qualified function
+pointers).
+
+### `-fsanitize-kcfi-arity`
+
+For supported targets, this feature extends kCFI by telling the compiler to
+record information about each indirect-callable function's arity (i.e., the
+number of arguments passed in registers) into the binary. Some kernel CFI
+techniques, such as FineIBT, may be able to use this information to provide
+enhanced security.
 
 ## Forward-Edge CFI for Virtual Calls
 
@@ -213,10 +300,16 @@ x86_64, arm, arch64, wasm and Hexagon.
 
 ### `-fsanitize-cfi-icall-generalize-pointers`
 
-Mismatched pointer types are a common cause of cfi-icall check failures.
-Translation units compiled with the `-fsanitize-cfi-icall-generalize-pointers`
-flag relax pointer type checking for call sites in that translation unit,
-applied across all functions compiled with `-fsanitize=cfi-icall`.
+Mismatched pointer types are a common cause of indirect call CFI check failures.
+Under `-fsanitize=cfi-icall`, translation units compiled with the
+`-fsanitize-cfi-icall-generalize-pointers` flag relax pointer type checking
+for call sites in that translation unit, applied across functions compiled
+with `-fsanitize=cfi-icall`.
+
+Under `-fsanitize=ucfi` and `-fsanitize=kcfi`, this flag changes the single
+emitted type identifier for both function definitions and call sites
+(including functions without pointer parameters or return types), so it must
+be passed consistently across all interacting translation units.
 
 Specifically, pointers in return and argument types are treated as equivalent as
 long as the qualifiers for the type they point to match. For example, `char*`,
@@ -231,8 +324,8 @@ long as the qualifiers for the type they point to match. For example, `char*`,
 ### `-fsanitize-cfi-icall-experimental-normalize-integers`
 
 This option enables normalizing integer types as vendor extended types for
-cross-language LLVM CFI/KCFI support with other languages that can't represent
-and encode C/C++ integer types.
+cross-language LLVM uCFI/KCFI/CFI support with other languages that can't
+represent and encode C/C++ integer types.
 
 Specifically, integer types are encoded as their defined representations (e.g.,
 8-bit signed integer, 16-bit signed integer, 32-bit signed integer, ...) for
@@ -309,26 +402,6 @@ the identity of function pointers is maintained, and calls across shared
 library boundaries are no different from calls within a single program or
 shared library.
 
-(kcfi)=
-
-### `-fsanitize=kcfi`
-
-This is an alternative indirect call control-flow integrity scheme designed
-for low-level system software, such as operating system kernels. Unlike
-`-fsanitize=cfi-icall`, it doesn't require `-flto`, won't result in
-function pointers being replaced with jump table references, and never breaks
-cross-DSO function address equality. These properties make KCFI easier to
-adopt in low-level software. KCFI is limited to checking only function
-pointers, and isn't compatible with executable-only memory.
-
-### `-fsanitize-kcfi-arity`
-
-For supported targets, this feature extends kCFI by telling the compiler to
-record information about each indirect-callable function's arity (i.e., the
-number of arguments passed in registers) into the binary. Some kernel CFI
-techniques, such as FineIBT, may be able to use this information to provide
-enhanced security.
-
 ## Member Function Pointer Call Checking
 
 This scheme checks that indirect calls via a member function pointer
@@ -358,12 +431,17 @@ Microsoft ABI.
 
 (cfi-ignorelist)=
 
-## Ignorelist
+## Ignorelist and Source Opt-Outs
 
 A {doc}`SanitizerSpecialCaseList` can be used to relax CFI checks for certain
 source files, functions and types using the `src`, `fun` and `type`
-entity types. Specific CFI modes can be be specified using `[section]`
-headers.
+entity types. Both `no_sanitize(...)` attributes and ignorelist `[section]`
+headers mirror the `-fsanitize=` mode names symmetrically (`ucfi`, `kcfi`,
+`cfi`, and their individual sub-schemes such as `ucfi-icall` or `cfi-icall`).
+Note that `no_sanitize` disables software CFI checks rather than ABI-level
+pointer authentication, and `__attribute__((cfi_unchecked_callee))` can be
+used on function pointer types to exempt indirect calls under `ucfi`, `kcfi`,
+`cfi`, and `-fsanitize=function`.
 
 ```bash
 # Suppress all CFI checking for code in a file.
@@ -377,7 +455,7 @@ type:std::*
 [cfi-unrelated-cast]
 fun:*UnrelatedCast*
 # Disable CFI call checks for this function without affecting cast checks
-[cfi-vcall|cfi-nvcall|cfi-icall]
+[{cfi-vcall,cfi-nvcall,cfi-icall}]
 fun:*BadCall*
 ```
 
@@ -386,9 +464,9 @@ fun:*BadCall*
 ## Shared library support
 
 Use **-f[no-]sanitize-cfi-cross-dso** to enable the cross-DSO control
-flow integrity mode, which allows all CFI schemes listed above to
-apply across DSO boundaries. As in the regular CFI, each DSO must be
-built with `-flto` or `-flto=thin`.
+flow integrity mode for the LTO-based `-fsanitize=cfi` schemes (except
+`-fsanitize=cfi-mfcall`), allowing them to apply across DSO boundaries. As
+in regular LTO CFI, each DSO must be built with `-flto` or `-flto=thin`.
 
 Normally, CFI checks will only be performed for classes that have hidden LTO
 visibility. With this flag enabled, the compiler will emit cross-DSO CFI

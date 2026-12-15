@@ -9,16 +9,29 @@
 // RUN:     -fptrauth-intrinsics -fsanitize=kcfi -emit-obj -o /dev/null \
 // RUN:     %t/allowed.c \
 // RUN: %}
+// RUN: %clang_cc1 -triple aarch64-unknown-linux-gnu -fptrauth-intrinsics \
+// RUN:   -fsanitize=ucfi-icall -emit-llvm -o - %t/signed.c \
+// RUN:   | FileCheck %s --check-prefix=UCFI
+// RUN: %if aarch64-registered-target %{ \
+// RUN:   %clang --target=aarch64-linux-pauthtest -march=armv8.3-a \
+// RUN:     -fno-ptrauth-calls -fsanitize=ucfi -O0 -c -o /dev/null %t/signed.c && \
+// RUN:   %clang --target=aarch64-linux-pauthtest -march=armv8.3-a \
+// RUN:     -fno-ptrauth-calls -fsanitize=ucfi -O2 -c -o /dev/null %t/signed.c \
+// RUN: %}
 
 //--- signed.c
 typedef void (*fn_t)(void);
 
+// UCFI-LABEL: define dso_local void @call_signed(
 void call_signed(fn_t __ptrauth(0, 0, 0) *p) {
+  // UCFI: call void %{{[^(]+}}() [ "ptrauth"(i32 0, i64 0) ]
   // expected-error@+1 {{'-fsanitize=kcfi' is not supported with pointer-authenticated indirect calls}}
   (*p)();
 }
 
+// UCFI-LABEL: define dso_local void @call_unsigned(
 void call_unsigned(fn_t p) {
+  // UCFI: call void %{{[^(]+}}() [ "kcfi"(i32 {{[0-9-]+}}) ]
   p();
 }
 

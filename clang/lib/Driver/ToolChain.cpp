@@ -1946,6 +1946,12 @@ ToolChain::getSupportedSanitizers(BoundArch BA,
   if (!getTriple().isWasm() && !getTriple().isGPU() && !getTriple().isBPF() &&
       !getTriple().isDXIL())
     Res |= SanitizerKind::KCFI;
+  if (getTriple().isOSBinFormatELF() &&
+      (getTriple().getArch() == llvm::Triple::x86_64 ||
+       getTriple().isAArch64(64) || getTriple().isRISCV() ||
+       getTriple().isARM() || getTriple().isThumb() ||
+       getTriple().getArch() == llvm::Triple::hexagon))
+    Res |= SanitizerKind::UCFI;
   if (getTriple().getArch() == llvm::Triple::x86 ||
       getTriple().getArch() == llvm::Triple::x86_64 ||
       getTriple().getArch() == llvm::Triple::arm ||

@@ -7790,8 +7790,8 @@ def CFIUncheckedCalleeDocs : Documentation {
 `cfi_unchecked_callee` is a function type attribute which prevents the
 compiler from instrumenting
 {doc}`Control Flow Integrity <ControlFlowIntegrity>` checks on indirect
-function calls (including `-fsanitize=kcfi`). This also includes control flow
-checks added by `-fsanitize=function`; see
+function calls (including `-fsanitize=ucfi` and `-fsanitize=kcfi`). This also
+includes control flow checks added by `-fsanitize=function`; see
 {ref}`Available checks <ubsan-checks>`.
 Specifically, the attribute has the following semantics:
 
@@ -7801,10 +7801,11 @@ Specifically, the attribute has the following semantics:
    for a given type from being checked.
 2. All direct references to a function whose type has this attribute will always reference the
    function definition rather than an entry in the CFI jump table. Under
-   `-fsanitize=kcfi` (and `-fsanitize=function`), the compiler also omits the
-   function's type-identifier prefix (and `__kcfi_typeid_*` symbol for
-   address-taken declarations), except that `-fsanitize=kcfi` retains the
-   prefix on a virtual method overriding a base method without this attribute.
+   `-fsanitize=ucfi` and `-fsanitize=kcfi` (as well as `-fsanitize=function`),
+   the compiler also omits the function's type-identifier prefix (and
+   `__kcfi_typeid_*` symbol for address-taken declarations), except that
+   `-fsanitize=ucfi` and `-fsanitize=kcfi` retain the prefix on a virtual
+   method overriding a base method without this attribute.
 3. When a pointer to a function with this attribute is implicitly cast to a pointer to a function
    without this attribute, the compiler will give a warning saying this attribute is discarded. This
    warning can be silenced with an explicit cast. Note an explicit cast just disables the warning, so
