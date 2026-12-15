@@ -3040,8 +3040,8 @@ def fsanitize_kcfi_arity : Flag<["-"], "fsanitize-kcfi-arity">,
                            MarshallingInfoFlag<CodeGenOpts<"SanitizeKcfiArity">>;
 def fsanitize_kcfi_hash_EQ
     : Joined<["-"], "fsanitize-kcfi-hash=">,
+      Group<f_clang_Group>,
       HelpText<"Select hash algorithm for KCFI type IDs (xxHash64, FNV-1a)">,
-      Visibility<[ClangOption, CC1Option]>,
       Values<"xxHash64,FNV-1a">,
       NormalizedValuesScope<"llvm">,
       NormalizedValues<["KCFIHashAlgorithm::xxHash64",

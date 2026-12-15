@@ -125,3 +125,10 @@
 // Without -fsanitize=kcfi, -fsanitize-kcfi-hash= is unused.
 // RUN: %clang --target=x86_64-linux-gnu -fsanitize-kcfi-hash=FNV-1a %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-KCFI-HASH-UNUSED
 // CHECK-KCFI-HASH-UNUSED: warning: argument unused during compilation: '-fsanitize-kcfi-hash=FNV-1a'
+
+// On link-only invocations, -fsanitize-kcfi-hash= should not emit an
+// unused-argument warning because it belongs to f_clang_Group (even without
+// -fsanitize=kcfi, so SanitizerArgs does not claim it first).
+// RUN: %clang --target=x86_64-linux-gnu -fsanitize-kcfi-hash=FNV-1a %t.o -### 2>&1 | FileCheck %s --check-prefix=CHECK-KCFI-HASH-LINK
+// RUN: %clang --target=x86_64-linux-gnu -fsanitize=kcfi -fsanitize-kcfi-hash=FNV-1a %t.o -### 2>&1 | FileCheck %s --check-prefix=CHECK-KCFI-HASH-LINK
+// CHECK-KCFI-HASH-LINK-NOT: argument unused during compilation
