@@ -1,4 +1,4 @@
-//===-- KCFI.cpp - Generic KCFI operand bundle lowering ---------*- C++ -*-===//
+//===-- HashCFI.cpp - Generic hash-based CFI bundle lowering ----*- C++ -*-===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,12 +6,13 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// This pass emits generic KCFI indirect call checks for targets that don't
-// support lowering KCFI operand bundles in the back-end.
+// This pass emits generic hash-based CFI indirect call checks (shared by uCFI
+// and kCFI) for targets that don't support lowering "kcfi" operand bundles in
+// the back-end.
 //
 //===----------------------------------------------------------------------===//
 
-#include "llvm/Transforms/Instrumentation/KCFI.h"
+#include "llvm/Transforms/Instrumentation/HashCFI.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DiagnosticInfo.h"
@@ -28,17 +29,17 @@
 
 using namespace llvm;
 
-#define DEBUG_TYPE "kcfi"
+#define DEBUG_TYPE "hash-cfi"
 
-STATISTIC(NumKCFIChecks, "Number of kcfi operands transformed into checks");
+STATISTIC(NumHashCFIChecks, "Number of kcfi operands transformed into checks");
 
 namespace {
-class DiagnosticInfoKCFI : public DiagnosticInfo {
+class DiagnosticInfoHashCFI : public DiagnosticInfo {
   const Twine &Msg;
 
 public:
-  DiagnosticInfoKCFI(const Twine &DiagMsg LLVM_LIFETIME_BOUND,
-                     DiagnosticSeverity Severity = DS_Error)
+  DiagnosticInfoHashCFI(const Twine &DiagMsg LLVM_LIFETIME_BOUND,
+                        DiagnosticSeverity Severity = DS_Error)
       : DiagnosticInfo(DK_Linker, Severity), Msg(DiagMsg) {}
   void print(DiagnosticPrinter &DP) const override { DP << Msg; }
 };
@@ -82,7 +83,7 @@ static void lowerTrapCheck(CallBase *CB, const Triple &T, IntegerType *Int32Ty,
       SplitBlockAndInsertIfThen(Test, Call, false, VeryUnlikelyWeights);
   Builder.SetInsertPoint(ThenTerm);
   Builder.CreateIntrinsic(Intrinsic::debugtrap, {});
-  ++NumKCFIChecks;
+  ++NumHashCFIChecks;
 }
 
 static bool lowerTrapBundles(Function &F) {
@@ -103,7 +104,7 @@ static bool lowerTrapBundles(Function &F) {
   // and the function start. As we don't know the size of the emitted nops,
   // don't allow this attribute with generic lowering.
   if (F.hasFnAttribute("patchable-function-prefix"))
-    Ctx.diagnose(DiagnosticInfoKCFI(
+    Ctx.diagnose(DiagnosticInfoHashCFI(
         (M.hasUCFI() && !M.hasKCFI())
             ? "-fpatchable-function-entry=N,M, where M>0 is not "
               "compatible with -fsanitize=ucfi on this target"
@@ -119,7 +120,7 @@ static bool lowerTrapBundles(Function &F) {
   return true;
 }
 
-PreservedAnalyses KCFIPass::run(Function &F, FunctionAnalysisManager &AM) {
+PreservedAnalyses HashCFIPass::run(Function &F, FunctionAnalysisManager &AM) {
   const Module *M = F.getParent();
   if (!M->hasKCFI() && !M->hasUCFI())
     return PreservedAnalyses::all();

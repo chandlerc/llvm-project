@@ -93,6 +93,7 @@ add_llvm_component_library(LLVMCodeGen
   GlobalMerge.cpp
   GlobalMergeFunctions.cpp
   HardwareLoops.cpp
+  HashCFI.cpp
   IfConversion.cpp
   ImplicitNullChecks.cpp
   IndirectBrExpandPass.cpp
@@ -105,7 +106,6 @@ add_llvm_component_library(LLVMCodeGen
   InterleavedLoadCombinePass.cpp
   IntrinsicLowering.cpp
   JMCInstrumenter.cpp
-  KCFI.cpp
   LatencyPriorityQueue.cpp
   LazyMachineBlockFrequencyInfo.cpp
   LexicalScopes.cpp

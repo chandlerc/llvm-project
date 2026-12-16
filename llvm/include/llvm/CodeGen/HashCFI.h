@@ -7,19 +7,20 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// This file contains the declaration of the MachineKCFI class, which is a
-/// Machine Pass that implements kernel control flow integrity.
+/// This file contains the declaration of the MachineHashCFIPass class, which
+/// is a machine pass that lowers hash-based control flow integrity checks
+/// (shared by uCFI and kCFI).
 ///
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_CODEGEN_KCFI_H
-#define LLVM_CODEGEN_KCFI_H
+#ifndef LLVM_CODEGEN_HASHCFI_H
+#define LLVM_CODEGEN_HASHCFI_H
 
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
 
-class MachineKCFIPass : public RequiredPassInfoMixin<MachineKCFIPass> {
+class MachineHashCFIPass : public RequiredPassInfoMixin<MachineHashCFIPass> {
 public:
   LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
                                  MachineFunctionAnalysisManager &MFAM);
@@ -27,4 +28,4 @@ public:
 
 } // namespace llvm
 
-#endif // LLVM_CODEGEN_KCFI_H
+#endif // LLVM_CODEGEN_HASHCFI_H

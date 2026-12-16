@@ -20,9 +20,9 @@
 #include "llvm/CodeGen/GlobalISel/Legalizer.h"
 #include "llvm/CodeGen/GlobalISel/RegBankSelect.h"
 #include "llvm/CodeGen/GlobalMerge.h"
+#include "llvm/CodeGen/HashCFI.h"
 #include "llvm/CodeGen/InitUndef.h"
 #include "llvm/CodeGen/InterleavedAccess.h"
-#include "llvm/CodeGen/KCFI.h"
 #include "llvm/CodeGen/MachineCombiner.h"
 #include "llvm/CodeGen/MachineCopyPropagation.h"
 #include "llvm/CodeGen/MachineInstrBundle.h"
@@ -266,7 +266,7 @@ void RISCVCodeGenPassBuilder::addPostRegAlloc(PassManagerWrapper &PMW) {
 void RISCVCodeGenPassBuilder::addPreSched2(PassManagerWrapper &PMW) {
   addMachineFunctionPass(RISCVExpandPseudoPostRAPass(), PMW);
 
-  addMachineFunctionPass(MachineKCFIPass(), PMW);
+  addMachineFunctionPass(MachineHashCFIPass(), PMW);
   if (getOptLevel() != CodeGenOptLevel::None)
     addMachineFunctionPass(RISCVLoadStoreOptPass(), PMW);
 }

@@ -108,7 +108,7 @@
 ; CHECK-NEXT:     machine-cp
 ; CHECK-NEXT:     post-ra-pseudos
 ; CHECK-NEXT:     riscv-expand-pseudo-post-ra
-; CHECK-NEXT:     kcfi
+; CHECK-NEXT:     hash-cfi
 ; CHECK-NEXT:     riscv-load-store-opt
 ; CHECK-NEXT:     post-RA-sched
 ; CHECK-NEXT:     block-placement

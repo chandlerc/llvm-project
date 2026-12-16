@@ -162,7 +162,7 @@
 ; CHECK-NEXT:      Execution Domain Fix
 ; CHECK-NEXT:      BreakFalseDeps
 ; CHECK-NEXT:      ARM pseudo instruction expansion pass
-; CHECK-NEXT:      Insert KCFI indirect call checks
+; CHECK-NEXT:      Insert HashCFI indirect call checks
 ; CHECK-NEXT:      Thumb2 instruction size reduce pass
 ; CHECK-NEXT:      Machine Cycle Info Analysis
 ; CHECK-NEXT:      Machine Block Frequency Analysis

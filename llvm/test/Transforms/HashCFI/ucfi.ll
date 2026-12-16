@@ -1,4 +1,4 @@
-; RUN: opt -S -passes=kcfi %s | FileCheck %s
+; RUN: opt -S -passes=hash-cfi %s | FileCheck %s
 
 ; CHECK-LABEL: define void @f1(
 define void @f1(ptr noundef %x) {

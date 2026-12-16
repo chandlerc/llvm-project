@@ -124,7 +124,7 @@ LLVMInitializeHexagonTarget() {
   initializeHexagonQFPOptimizerPass(PR);
   initializeHexagonXQFloatGeneratorPass(PR);
   initializeHexagonPostRAHandleQFPPass(PR);
-  initializeMachineKCFILegacyPass(PR);
+  initializeMachineHashCFILegacyPass(PR);
 }
 
 HexagonTargetMachine::HexagonTargetMachine(const Target &T, const Triple &TT,
@@ -469,7 +469,7 @@ void HexagonPassConfig::addPreEmitPass() {
 
   // Emit KCFI checks for indirect calls. Must run before packetization so
   // the check and call can be bundled together into a VLIW packet.
-  addPass(createKCFIPass());
+  addPass(createHashCFIPass());
 
   // Packetization is mandatory: it handles gather/scatter at all opt levels.
   addPass(createHexagonPacketizer(NoOpt));

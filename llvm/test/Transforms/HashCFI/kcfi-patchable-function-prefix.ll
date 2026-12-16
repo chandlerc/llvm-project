@@ -1,7 +1,7 @@
 ; RUN: split-file %s %t
-; RUN: not opt -S -passes=kcfi %t/kcfi.ll 2>&1 | FileCheck %s --check-prefix=KCFI
-; RUN: not opt -S -passes=kcfi %t/ucfi.ll 2>&1 | FileCheck %s --check-prefix=UCFI
-; RUN: not opt -S -passes=kcfi %t/both.ll 2>&1 | FileCheck %s --check-prefix=KCFI
+; RUN: not opt -S -passes=hash-cfi %t/kcfi.ll 2>&1 | FileCheck %s --check-prefix=KCFI
+; RUN: not opt -S -passes=hash-cfi %t/ucfi.ll 2>&1 | FileCheck %s --check-prefix=UCFI
+; RUN: not opt -S -passes=hash-cfi %t/both.ll 2>&1 | FileCheck %s --check-prefix=KCFI
 
 ; KCFI: error: -fpatchable-function-entry=N,M, where M>0 is not compatible with -fsanitize=kcfi on this target
 ; UCFI: error: -fpatchable-function-entry=N,M, where M>0 is not compatible with -fsanitize=ucfi on this target

@@ -1,8 +1,8 @@
 ; RUN: split-file %s %t
 ; RUN: llc -mtriple=x86_64-unknown-linux-gnu -verify-machineinstrs < %t/ucfi.ll | FileCheck %s --check-prefix=ASM --implicit-check-not=.kcfi_traps
 ; RUN: llc -mtriple=x86_64-unknown-linux-gnu -verify-machineinstrs -enable-new-pm < %t/ucfi.ll | FileCheck %s --check-prefix=ASM --implicit-check-not=.kcfi_traps
-; RUN: llc -mtriple=x86_64-unknown-linux-gnu -stop-after=kcfi < %t/ucfi.ll | FileCheck %s --check-prefix=MIR
-; RUN: llc -mtriple=x86_64-unknown-linux-gnu -stop-after=kcfi -enable-new-pm < %t/ucfi.ll | FileCheck %s --check-prefix=MIR
+; RUN: llc -mtriple=x86_64-unknown-linux-gnu -stop-after=hash-cfi < %t/ucfi.ll | FileCheck %s --check-prefix=MIR
+; RUN: llc -mtriple=x86_64-unknown-linux-gnu -stop-after=hash-cfi -enable-new-pm < %t/ucfi.ll | FileCheck %s --check-prefix=MIR
 ; RUN: llc -mtriple=x86_64-unknown-linux-gnu -verify-machineinstrs < %t/ucfi-arity.ll | FileCheck %s --check-prefix=NOARITY --implicit-check-not=.kcfi_traps
 ; RUN: llc -mtriple=x86_64-unknown-linux-gnu -verify-machineinstrs < %t/both.ll | FileCheck %s --check-prefix=BOTH
 

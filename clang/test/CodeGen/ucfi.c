@@ -15,10 +15,10 @@
 // RUN: %clang --target=x86_64-unknown-linux-gnu -S -emit-llvm -fsanitize=kcfi -fsanitize-ignorelist=%t/ignorelist.txt -o - %t/ignorelist_other.c | FileCheck %s --check-prefix=IGNORELIST-KCFI
 // RUN: %clang --target=x86_64-unknown-linux-gnu -S -emit-llvm -flto -fvisibility=hidden -fsanitize=cfi-icall -fno-sanitize-ignorelist -fsanitize-ignorelist=%t/ignorelist.txt -o - %t/ignorelist_other.c | FileCheck %s --check-prefix=IGNORELIST-CFI
 
-// Targets without native KCFI bundle lowering run KCFIPass in BackendUtil at
+// Targets without native KCFI bundle lowering run HashCFIPass in BackendUtil at
 // both -O0 and -O2.
-// RUN: %clang_cc1 -triple i686-unknown-linux-gnu -O0 -emit-llvm -fsanitize=ucfi-icall -o - %t/ucfi.c | FileCheck %s --check-prefix=KCFIPASS --implicit-check-not='[ "kcfi"'
-// RUN: %clang_cc1 -triple i686-unknown-linux-gnu -O2 -emit-llvm -fsanitize=ucfi-icall -o - %t/ucfi.c | FileCheck %s --check-prefix=KCFIPASS --implicit-check-not='[ "kcfi"'
+// RUN: %clang_cc1 -triple i686-unknown-linux-gnu -O0 -emit-llvm -fsanitize=ucfi-icall -o - %t/ucfi.c | FileCheck %s --check-prefix=HASHCFIPASS --implicit-check-not='[ "kcfi"'
+// RUN: %clang_cc1 -triple i686-unknown-linux-gnu -O2 -emit-llvm -fsanitize=ucfi-icall -o - %t/ucfi.c | FileCheck %s --check-prefix=HASHCFIPASS --implicit-check-not='[ "kcfi"'
 
 // End-to-end compilation on every advertised ELF target, verifying object
 // emission succeeds and no .kcfi_traps section is emitted.
@@ -100,10 +100,10 @@ int salted(void) __attribute__((cfi_salt("ucfi_salt"))) { return 3; }
 int unchecked(void) __attribute__((cfi_unchecked_callee)) { return 4; }
 
 // CHECK-LABEL: define dso_local i32 @call(
-// KCFIPASS-LABEL: define dso_local i32 @call(
+// HASHCFIPASS-LABEL: define dso_local i32 @call(
 int call(fn_t f) {
   // CHECK: call i32 %{{[^(]+}}() [ "kcfi"(i32 [[#HASH]]) ]
-  // KCFIPASS: call void @llvm.debugtrap()
+  // HASHCFIPASS: call void @llvm.debugtrap()
   return f();
 }
 

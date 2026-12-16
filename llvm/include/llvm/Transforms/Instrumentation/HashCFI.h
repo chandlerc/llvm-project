@@ -1,4 +1,4 @@
-//===-- KCFI.h - Generic KCFI operand bundle lowering -----------*- C++ -*-===//
+//===-- HashCFI.h - Generic hash-based CFI bundle lowering ------*- C++ -*-===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,21 +6,22 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// This pass emits generic KCFI indirect call checks for targets that don't
-// support lowering KCFI operand bundles in the back-end.
+// This pass emits generic hash-based CFI indirect call checks (shared by uCFI
+// and kCFI) for targets that don't support lowering "kcfi" operand bundles in
+// the back-end.
 //
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_TRANSFORMS_INSTRUMENTATION_KCFI_H
-#define LLVM_TRANSFORMS_INSTRUMENTATION_KCFI_H
+#ifndef LLVM_TRANSFORMS_INSTRUMENTATION_HASHCFI_H
+#define LLVM_TRANSFORMS_INSTRUMENTATION_HASHCFI_H
 
 #include "llvm/IR/PassManager.h"
 #include "llvm/Support/Compiler.h"
 
 namespace llvm {
-class KCFIPass : public RequiredPassInfoMixin<KCFIPass> {
+class HashCFIPass : public RequiredPassInfoMixin<HashCFIPass> {
 public:
   LLVM_ABI PreservedAnalyses run(Function &F, FunctionAnalysisManager &AM);
 };
 } // namespace llvm
-#endif // LLVM_TRANSFORMS_INSTRUMENTATION_KCFI_H
+#endif // LLVM_TRANSFORMS_INSTRUMENTATION_HASHCFI_H

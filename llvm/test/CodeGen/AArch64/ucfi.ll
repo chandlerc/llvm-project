@@ -1,6 +1,6 @@
 ; RUN: llc -mtriple=aarch64-unknown-linux-gnu -verify-machineinstrs < %s | FileCheck %s --check-prefix=ASM
 ; RUN: llc -mtriple=aarch64-unknown-linux-gnu -verify-machineinstrs -global-isel < %s | FileCheck %s --check-prefix=ASM
-; RUN: llc -mtriple=aarch64-unknown-linux-gnu -stop-after=kcfi < %s | FileCheck %s --check-prefix=MIR
+; RUN: llc -mtriple=aarch64-unknown-linux-gnu -stop-after=hash-cfi < %s | FileCheck %s --check-prefix=MIR
 
 ; ASM:       .word 12345678
 define void @f1(ptr noundef %x) !kcfi_type !1 {
