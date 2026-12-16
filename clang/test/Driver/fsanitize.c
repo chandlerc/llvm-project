@@ -637,11 +637,25 @@
 // RUN: not %clang --target=aarch64 -mpure-code -fsanitize=function %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UBSAN-FUNCTION-MPURE-CODE
 // RUN: not %clang --target=aarch64 -mexecute-only -fsanitize=kcfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UBSAN-KCFI-MEXECUTE-ONLY
 // RUN: not %clang --target=aarch64 -mpure-code -fsanitize=kcfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UBSAN-KCFI-MPURE-CODE
+// RUN: not %clang --target=x86_64-sie-ps5 -fsanitize=ucfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UBSAN-UCFI-TARGET
+// RUN: not %clang --target=aarch64-linux-gnu -mexecute-only -fsanitize=ucfi %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UBSAN-UCFI-MEXECUTE-ONLY
+// RUN: not %clang --target=aarch64-linux-gnu -mexecute-only -fsanitize=ucfi-icall %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UBSAN-UCFI-ICALL-MEXECUTE-ONLY
+// RUN: %clang --target=aarch64-linux-pauthtest -mexecute-only -fsanitize=ucfi %s -### 2>&1 \
+// RUN:   | FileCheck %s --check-prefix=CHECK-UBSAN-UCFI-PTRAUTH-MEXECUTE-ONLY \
+// RUN:       --implicit-check-not=error: \
+// RUN:       --implicit-check-not=-fsanitize= \
+// RUN:       --implicit-check-not=-fsanitize-trap= \
+// RUN:       --implicit-check-not=-fsanitize-recover= \
+// RUN:       --implicit-check-not=-fno-sanitize-memory-param-retval
 // RUN: %clang --target=aarch64 -mexecute-only -fsanitize=undefined %s -### 2>&1 | FileCheck %s --check-prefix=CHECK-UBSAN-UNDEFINED
 
 // CHECK-UBSAN-KCFI-TARGET-DAG: error: unsupported option '-fsanitize=kcfi' for target 'x86_64-sie-ps5'
 // CHECK-UBSAN-KCFI-MEXECUTE-ONLY-DAG: error: invalid argument '-fsanitize=kcfi' not allowed with '-mexecute-only'
 // CHECK-UBSAN-KCFI-MPURE-CODE-DAG: error: invalid argument '-fsanitize=kcfi' not allowed with '-mpure-code'
+// CHECK-UBSAN-UCFI-TARGET-DAG: error: unsupported option '-fsanitize=ucfi' for target 'x86_64-sie-ps5'
+// CHECK-UBSAN-UCFI-MEXECUTE-ONLY-DAG: error: invalid argument '-fsanitize=ucfi' not allowed with '-mexecute-only'
+// CHECK-UBSAN-UCFI-ICALL-MEXECUTE-ONLY-DAG: error: invalid argument '-fsanitize=ucfi-icall' not allowed with '-mexecute-only'
+// CHECK-UBSAN-UCFI-PTRAUTH-MEXECUTE-ONLY: "-fptrauth-calls"
 // CHECK-UBSAN-FUNCTION-TARGET-DAG: error: unsupported option '-fsanitize=function' for target 'x86_64-sie-ps5'
 // CHECK-UBSAN-FUNCTION-MEXECUTE-ONLY-DAG: error: invalid argument '-fsanitize=function' not allowed with '-mexecute-only'
 // CHECK-UBSAN-FUNCTION-MPURE-CODE-DAG: error: invalid argument '-fsanitize=function' not allowed with '-mpure-code'

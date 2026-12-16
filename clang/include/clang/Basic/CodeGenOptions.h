@@ -609,7 +609,7 @@ public:
   std::vector<std::string> SanitizeMetadataIgnorelistFiles;
 
   /// Hash algorithm to use for KCFI type IDs.
-  llvm::KCFIHashAlgorithm SanitizeKcfiHash;
+  llvm::KCFIHashAlgorithm SanitizeKcfiHash = llvm::KCFIHashAlgorithm::xxHash64;
 
   /// Name of the stack usage file (i.e., .su file) if user passes
   /// -fstack-usage. If empty, it can be implied that -fstack-usage is not

@@ -3489,8 +3489,9 @@ bundle attribute. For example:
 call void %0() ["kcfi"(i32 1234)]
 ```
 
-Clang emits KCFI operand bundles and the necessary metadata with
-`-fsanitize=kcfi`.
+A `"kcfi"` operand bundle cannot be combined with a `"ptrauth"` operand bundle
+on the same call. Clang emits KCFI operand bundles and the necessary metadata
+with `-fsanitize=ucfi` and `-fsanitize=kcfi`.
 
 (convergencectrl)=
 
@@ -9241,7 +9242,7 @@ define dso_local i32 @f() !kcfi_type !0 {
 ```
 
 Clang emits `kcfi_type` metadata nodes for address-taken functions with
-`-fsanitize=kcfi`.
+`-fsanitize=ucfi` and `-fsanitize=kcfi`.
 
 #### '`pcsections`' Metadata
 
@@ -9988,6 +9989,17 @@ flags metadata, using the following key-value pairs:
     {ref}`@llvm.structured.alloca <i_structured_alloca>`.
     Using a normal {ref}`getelementptr <i_getelementptr>` or
     {ref}`alloca <i_alloca>` is illegal.
+
+`ucfi`
+:   This flag takes a constant integer value (typically `i32 1` with `Override`
+    merge behavior). When non-zero, it enables lowering of
+    {ref}`"kcfi" operand bundles <ob_kcfi>` and
+    {ref}`kcfi_type <md_kcfi_type>` metadata (sharing the `"kcfi-offset"` and
+    `"kcfi-hash"` module flags) while omitting kernel-specific `.kcfi_traps`
+    sections and ignoring `"kcfi-arity"`. If a module has both `"ucfi"` and
+    `"kcfi"` set to non-zero values (for example, after linking modules
+    compiled with each mode), `"kcfi"` takes precedence for `.kcfi_traps`,
+    `"kcfi-arity"`, and diagnostics.
 
 ## Embedded Objects Names Metadata
 

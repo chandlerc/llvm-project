@@ -6497,9 +6497,14 @@ RValue CodeGenFunction::EmitCall(const CGFunctionInfo &CallInfo,
   SmallVector<llvm::OperandBundleDef, 1> BundleList =
       getBundlesForFunclet(CalleePtr);
 
-  if (SanOpts.has(SanitizerKind::KCFI) &&
-      !isa_and_nonnull<FunctionDecl>(TargetDecl))
-    EmitKCFIOperandBundle(ConcreteCallee, BundleList);
+  const bool CheckKCFI = SanOpts.has(SanitizerKind::KCFI);
+  // ucfi-icall only checks non-member indirect calls (matching cfi-icall);
+  // member-function-pointer calls would otherwise trap on valid
+  // covariant-return virtual overrides and belong to a separate check.
+  const bool CheckUCFI =
+      SanOpts.has(SanitizerKind::UCFIICall) && !CallInfo.isInstanceMethod();
+  if ((CheckKCFI || CheckUCFI) && !isa_and_nonnull<FunctionDecl>(TargetDecl))
+    EmitKCFIOperandBundle(ConcreteCallee, BundleList, Loc);
 
   // Add the pointer-authentication bundle.
   EmitPointerAuthOperandBundle(ConcreteCallee.getPointerAuthInfo(), BundleList);

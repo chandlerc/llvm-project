@@ -92,7 +92,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeARMTarget() {
   initializeMVELaneInterleavingPass(Registry);
   initializeARMFixCortexA57AES1742098Pass(Registry);
   initializeARMDAGToDAGISelLegacyPass(Registry);
-  initializeMachineKCFILegacyPass(Registry);
+  initializeMachineHashCFILegacyPass(Registry);
 }
 
 static std::unique_ptr<TargetLoweringObjectFile> createTLOF(const Triple &TT) {
@@ -501,7 +501,7 @@ void ARMPassConfig::addPreSched2() {
   addPass(createARMExpandPseudoPass());
 
   // Emit KCFI checks for indirect calls.
-  addPass(createKCFIPass());
+  addPass(createHashCFIPass());
 
   if (getOptLevel() != CodeGenOptLevel::None) {
     // When optimising for size, always run the Thumb2SizeReduction pass before
@@ -537,8 +537,9 @@ void ARMPassConfig::addPreEmitPass() {
   // - Thumb2: Constant island pass requires unbundled instructions
   // - KCFI: KCFI_CHECK pseudo instructions need to be unbundled for AsmPrinter
   addPass(createUnpackMachineBundlesLegacy([](const MachineFunction &MF) {
-    return MF.getSubtarget<ARMSubtarget>().isThumb2() ||
-           MF.getFunction().getParent()->getModuleFlag("kcfi");
+    const Module *M = MF.getFunction().getParent();
+    return MF.getSubtarget<ARMSubtarget>().isThumb2() || M->hasKCFI() ||
+           M->hasUCFI();
   }));
 
   // Don't optimize barriers or block placement at -O0.

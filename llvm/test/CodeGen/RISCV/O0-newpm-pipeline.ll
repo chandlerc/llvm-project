@@ -50,7 +50,7 @@
 ; CHECK-NEXT:     prolog-epilog
 ; CHECK-NEXT:     post-ra-pseudos
 ; CHECK-NEXT:     riscv-expand-pseudo-post-ra
-; CHECK-NEXT:     kcfi
+; CHECK-NEXT:     hash-cfi
 ; CHECK-NEXT:     fentry-insert
 ; CHECK-NEXT:     xray-instrumentation
 ; CHECK-NEXT:     patchable-function

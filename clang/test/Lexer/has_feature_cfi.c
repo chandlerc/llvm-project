@@ -1,15 +1,26 @@
 // REQUIRES: target={{x86_64.*-linux.*}}
 
-// RUN: %clang -E -fvisibility=hidden -flto -fno-sanitize-ignorelist -fsanitize=cfi -c %s -o - | FileCheck %s --check-prefix=CHECK-CFI
+// RUN: %clang -E -fvisibility=hidden -flto -fno-sanitize-ignorelist -fsanitize=cfi -c %s -o - | FileCheck %s --check-prefixes=CHECK-CFI,CHECK-NO-UCFI
 // RUN: %clang -E -fvisibility=hidden -flto -fno-sanitize-ignorelist -fsanitize=cfi -fsanitize-cfi-cross-dso -c %s -o - | FileCheck %s --check-prefix=CHECK-CFI
 // RUN: %clang -E -fvisibility=hidden -flto -fno-sanitize-ignorelist -fsanitize=cfi -fno-sanitize=cfi-nvcall,cfi-vcall,cfi-mfcall,cfi-icall -c %s -o - | FileCheck %s --check-prefix=CHECK-CFI
 // CHECK-CFI: CFISanitizerEnabled
 
-// RUN: %clang -E -c %s -o - | FileCheck %s --check-prefix=CHECK-NO-CFI
+// RUN: %clang -E -c %s -o - | FileCheck %s --check-prefixes=CHECK-NO-CFI,CHECK-NO-UCFI
 // CHECK-NO-CFI: CFISanitizerDisabled
 
-// RUN: %clang -E -fsanitize=kcfi -c %s -o - | FileCheck %s --check-prefixes=CHECK-KCFI,CHECK-NO-CFI
+// RUN: %clang -E -fsanitize=kcfi -c %s -o - | FileCheck %s --check-prefixes=CHECK-KCFI,CHECK-NO-CFI,CHECK-NO-UCFI
 // CHECK-KCFI: KCFISanitizerEnabled
+
+// RUN: %clang -E -fsanitize=ucfi -c %s -o - | FileCheck %s --check-prefixes=CHECK-UCFI,CHECK-NO-CFI,CHECK-NO-KCFI
+// RUN: %clang -E -fsanitize=ucfi-icall -c %s -o - | FileCheck %s --check-prefixes=CHECK-UCFI,CHECK-NO-CFI,CHECK-NO-KCFI
+// CHECK-NO-KCFI: KCFISanitizerDisabled
+// CHECK-UCFI: UCFISanitizerEnabled
+// CHECK-NO-UCFI: UCFISanitizerDisabled
+
+// Default arm64e builds and arm64e builds deferring -fsanitize=ucfi to pointer
+// authentication must not report __has_feature(ucfi).
+// RUN: %clang -E --target=arm64e-apple-macos -c %s -o - | FileCheck %s --check-prefixes=CHECK-NO-UCFI,CHECK-NO-KCFI
+// RUN: %clang -E --target=arm64e-apple-macos -fsanitize=ucfi -c %s -o - | FileCheck %s --check-prefixes=CHECK-NO-UCFI,CHECK-NO-KCFI
 
 // RUN: %clang -E -fsanitize=cfi-cast-strict -c %s -o - | FileCheck %s --check-prefix=CHECK-CFI-CAST-STRICT
 // CHECK-CFI-CAST-STRICT: CFICastStrictSanitizerEnabled
@@ -42,6 +53,12 @@ int CFISanitizerDisabled();
 int KCFISanitizerEnabled();
 #else
 int KCFISanitizerDisabled();
+#endif
+
+#if __has_feature(ucfi)
+int UCFISanitizerEnabled();
+#else
+int UCFISanitizerDisabled();
 #endif
 
 #if __has_feature(cfi_cast_strict_sanitizer)

@@ -423,7 +423,8 @@ SanitizerMask HIPSPVToolChain::getSupportedSanitizers(
 
   // FIXME: Be accurate and use DeviceOffloadKind.
   if (HostTC)
-    return HostTC->getSupportedSanitizers(BA, DeviceOffloadKind);
+    return HostTC->getSupportedSanitizers(BA, DeviceOffloadKind) &
+           ~(SanitizerKind::KCFI | SanitizerKind::UCFI);
   return ToolChain::getSupportedSanitizers(BA, DeviceOffloadKind);
 }
 

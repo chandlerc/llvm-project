@@ -52,7 +52,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeRISCVTarget() {
   initializeRISCVO0PreLegalizerCombinerLegacyPass(*PR);
   initializeRISCVPreLegalizerCombinerLegacyPass(*PR);
   initializeRISCVPostLegalizerCombinerLegacyPass(*PR);
-  initializeMachineKCFILegacyPass(*PR);
+  initializeMachineHashCFILegacyPass(*PR);
   initializeRISCVDeadRegisterDefinitionsLegacyPass(*PR);
   initializeRISCVLateBranchOptLegacyPass(*PR);
   initializeRISCVMakeCompressibleLegacyPass(*PR);
@@ -503,7 +503,7 @@ void RISCVPassConfig::addPreSched2() {
   addPass(createRISCVExpandPseudoPostRALegacyPass());
 
   // Emit KCFI checks for indirect calls.
-  addPass(createKCFIPass());
+  addPass(createHashCFIPass());
   if (TM->getOptLevel() != CodeGenOptLevel::None)
     addPass(createRISCVLoadStoreOptLegacyPass());
 }
@@ -548,7 +548,8 @@ void RISCVPassConfig::addPreEmitPass2() {
 
   // KCFI indirect call checks are lowered to a bundle.
   addPass(createUnpackMachineBundlesLegacy([&](const MachineFunction &MF) {
-    return MF.getFunction().getParent()->getModuleFlag("kcfi");
+    const Module *M = MF.getFunction().getParent();
+    return M->hasKCFI() || M->hasUCFI();
   }));
 
   if (CLOpts.enable_cfi_instr_inserter)

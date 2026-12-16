@@ -1939,10 +1939,19 @@ ToolChain::getSupportedSanitizers(BoundArch BA,
       (SanitizerKind::Undefined & ~SanitizerKind::Vptr) |
       (SanitizerKind::CFI & ~SanitizerKind::CFIICall) |
       SanitizerKind::CFICastStrict | SanitizerKind::FloatDivideByZero |
-      SanitizerKind::KCFI | SanitizerKind::UnsignedIntegerOverflow |
+      SanitizerKind::UnsignedIntegerOverflow |
       SanitizerKind::UnsignedShiftBase | SanitizerKind::ImplicitConversion |
       SanitizerKind::Nullability | SanitizerKind::LocalBounds |
       SanitizerKind::AllocToken;
+  if (!getTriple().isWasm() && !getTriple().isGPU() && !getTriple().isBPF() &&
+      !getTriple().isDXIL())
+    Res |= SanitizerKind::KCFI;
+  if (getTriple().isOSBinFormatELF() &&
+      (getTriple().getArch() == llvm::Triple::x86_64 ||
+       getTriple().isAArch64(64) || getTriple().isRISCV() ||
+       getTriple().isARM() || getTriple().isThumb() ||
+       getTriple().getArch() == llvm::Triple::hexagon))
+    Res |= SanitizerKind::UCFI;
   if (getTriple().getArch() == llvm::Triple::x86 ||
       getTriple().getArch() == llvm::Triple::x86_64 ||
       getTriple().getArch() == llvm::Triple::arm ||

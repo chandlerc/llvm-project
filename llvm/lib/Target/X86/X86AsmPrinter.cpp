@@ -171,7 +171,8 @@ void X86AsmPrinter::EmitKCFITypePadding(const MachineFunction &MF,
 /// format.
 void X86AsmPrinter::emitKCFITypeId(const MachineFunction &MF) {
   const Function &F = MF.getFunction();
-  if (!F.getParent()->getModuleFlag("kcfi"))
+  const Module *M = F.getParent();
+  if (!M->hasKCFI() && !M->hasUCFI())
     return;
 
   ConstantInt *Type = nullptr;
@@ -201,8 +202,7 @@ void X86AsmPrinter::emitKCFITypeId(const MachineFunction &MF) {
   EmitKCFITypePadding(MF);
   unsigned DestReg = X86::EAX;
 
-  const Module *M = F.getParent();
-  if (M->getModuleFlag("kcfi-arity")) {
+  if (M->hasKCFI() && M->getModuleFlag("kcfi-arity")) {
     // The ArityToRegMap assumes the 64-bit SysV ABI.
     [[maybe_unused]] const auto &Triple = M->getTargetTriple();
     assert(Triple.isX86_64() && !Triple.isOSWindows());

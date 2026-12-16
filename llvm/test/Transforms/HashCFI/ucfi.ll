@@ -1,13 +1,8 @@
-; RUN: opt -S -passes=kcfi %s | FileCheck --check-prefixes=CHECK,NOARM %s
-; RUN: %if arm-registered-target %{ opt -S -passes=kcfi -mtriple=thumbv7m-unknown-linux-gnu %s | FileCheck --check-prefixes=CHECK,ARM %s %}
+; RUN: opt -S -passes=hash-cfi %s | FileCheck %s
 
 ; CHECK-LABEL: define void @f1(
 define void @f1(ptr noundef %x) {
-  ; ARM:        %[[#FINT:]] = ptrtoint ptr %x to i32
-  ; ARM-NEXT:   %[[#FAND:]] = and i32 %[[#FINT]], -2
-  ; ARM-NEXT:   %[[#FPTR:]] = inttoptr i32 %[[#FAND]] to ptr
-  ; ARM-NEXT:   %[[#GEPI:]] = getelementptr inbounds i8, ptr %[[#FPTR]], i32 -4
-  ; NOARM:      %[[#GEPI:]] = getelementptr inbounds i8, ptr %x, i64 -4
+  ; CHECK:      %[[#GEPI:]] = getelementptr inbounds i8, ptr %x, i64 -4
   ; CHECK-NEXT: %[[#LOAD:]] = load i32, ptr %[[#GEPI]], align 4
   ; CHECK-NEXT: %[[#ICMP:]] = icmp ne i32 %[[#LOAD]], 12345678
   ; CHECK-NEXT: br i1 %[[#ICMP]], label %[[#TRAP:]], label %[[#CALL:]], !prof ![[#WEIGHTS:]]
@@ -22,5 +17,5 @@ define void @f1(ptr noundef %x) {
 }
 
 !llvm.module.flags = !{!0}
-!0 = !{i32 4, !"kcfi", i32 1}
+!0 = !{i32 4, !"ucfi", i32 1}
 ; CHECK: ![[#WEIGHTS]] = !{!"branch_weights", i32 1, i32 1048575}

@@ -1,4 +1,4 @@
-//===---- KCFI.cpp - Implements Kernel Control-Flow Integrity (KCFI) ------===//
+//===---- HashCFI.cpp - Implements hash-based CFI check lowering ----------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,14 +6,14 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// This pass implements Kernel Control-Flow Integrity (KCFI) indirect call
-// check lowering. For each call instruction with a cfi-type attribute, it
-// emits an arch-specific check before the call, and bundles the check and
-// the call to prevent unintentional modifications.
+// This pass implements hash-based Control-Flow Integrity (uCFI and kCFI)
+// indirect call check lowering. For each call instruction with a cfi-type
+// attribute, it emits an arch-specific check before the call, and bundles the
+// check and the call to prevent unintentional modifications.
 //
 //===----------------------------------------------------------------------===//
 
-#include "llvm/CodeGen/KCFI.h"
+#include "llvm/CodeGen/HashCFI.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBundle.h"
@@ -27,13 +27,13 @@
 
 using namespace llvm;
 
-#define DEBUG_TYPE "kcfi"
-#define KCFI_PASS_NAME "Insert KCFI indirect call checks"
+#define DEBUG_TYPE "hash-cfi"
+#define HASH_CFI_PASS_NAME "Insert HashCFI indirect call checks"
 
-STATISTIC(NumKCFIChecksAdded, "Number of indirect call checks added");
+STATISTIC(NumHashCFIChecksAdded, "Number of indirect call checks added");
 
 namespace {
-class KCFI {
+class HashCFI {
 public:
   bool run(MachineFunction &MF);
 
@@ -50,15 +50,15 @@ private:
                  MachineBasicBlock::instr_iterator I) const;
 };
 
-class MachineKCFILegacy : public MachineFunctionPass {
+class MachineHashCFILegacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  MachineKCFILegacy() : MachineFunctionPass(ID) {}
+  MachineHashCFILegacy() : MachineFunctionPass(ID) {}
 
-  StringRef getPassName() const override { return KCFI_PASS_NAME; }
+  StringRef getPassName() const override { return HASH_CFI_PASS_NAME; }
   bool runOnMachineFunction(MachineFunction &MF) override {
-    return KCFI().run(MF);
+    return HashCFI().run(MF);
   }
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
@@ -67,16 +67,18 @@ public:
   }
 };
 
-char MachineKCFILegacy::ID = 0;
+char MachineHashCFILegacy::ID = 0;
 } // end anonymous namespace
 
-INITIALIZE_PASS(MachineKCFILegacy, DEBUG_TYPE, KCFI_PASS_NAME, false, false)
+INITIALIZE_PASS(MachineHashCFILegacy, DEBUG_TYPE, HASH_CFI_PASS_NAME, false,
+                false)
 
-FunctionPass *llvm::createKCFIPass() { return new MachineKCFILegacy(); }
+FunctionPass *llvm::createHashCFIPass() { return new MachineHashCFILegacy(); }
 
-PreservedAnalyses MachineKCFIPass::run(MachineFunction &MF,
-                                       MachineFunctionAnalysisManager &MFAM) {
-  if (!KCFI().run(MF))
+PreservedAnalyses
+MachineHashCFIPass::run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM) {
+  if (!HashCFI().run(MF))
     return PreservedAnalyses::all();
 
   PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
@@ -84,8 +86,8 @@ PreservedAnalyses MachineKCFIPass::run(MachineFunction &MF,
   return PA;
 }
 
-bool KCFI::emitCheck(MachineBasicBlock &MBB,
-                     MachineBasicBlock::instr_iterator MBBI) const {
+bool HashCFI::emitCheck(MachineBasicBlock &MBB,
+                        MachineBasicBlock::instr_iterator MBBI) const {
   assert(TII && "Target instruction info was not initialized");
   assert(TLI && "Target lowering was not initialized");
 
@@ -107,13 +109,13 @@ bool KCFI::emitCheck(MachineBasicBlock &MBB,
   if (!MBBI->isBundled())
     finalizeBundle(MBB, Check->getIterator(), std::next(MBBI->getIterator()));
 
-  ++NumKCFIChecksAdded;
+  ++NumHashCFIChecksAdded;
   return true;
 }
 
-bool KCFI::run(MachineFunction &MF) {
+bool HashCFI::run(MachineFunction &MF) {
   const Module *M = MF.getFunction().getParent();
-  if (!M->getModuleFlag("kcfi"))
+  if (!M->hasKCFI() && !M->hasUCFI())
     return false;
 
   const auto &SubTarget = MF.getSubtarget();

@@ -1,5 +1,6 @@
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm -fsanitize=cfi-icall -o - %s | FileCheck %s
-// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm -fsanitize=cfi-icall -o - %s -fexperimental-new-constant-interpreter | FileCheck %s
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm -fsanitize=cfi-icall -o - %s | FileCheck %s --check-prefixes=CHECK,CFI
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm -fsanitize=cfi-icall -o - %s -fexperimental-new-constant-interpreter | FileCheck %s --check-prefixes=CHECK,CFI
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm -fsanitize=kcfi -o - %s | FileCheck %s --check-prefixes=CHECK,KCFI
 
 #define CFI_UNCHECKED_CALLEE __attribute__((cfi_unchecked_callee))
 
@@ -30,10 +31,15 @@ void (*checked_array[])(void) = {
 
 void func_accepting_checked(void (*p)(void)) {}
 
+// KCFI: define dso_local void @_Z9uncheckedv()
+// KCFI-NOT: !kcfi_type
+// KCFI-SAME: {
+
 // CHECK-LABEL: _Z9InvokeCFIv
 void InvokeCFI() {
   // CHECK: %0 = load ptr, ptr @checked, align 8
-  // CHECK: %1 = call i1 @llvm.type.test(ptr %0, metadata !"_ZTSFvvE")
+  // CFI: %1 = call i1 @llvm.type.test(ptr %0, metadata !"_ZTSFvvE")
+  // KCFI: call void %0() [ "kcfi"(i32 {{.*}}) ]
   checked();
 }
 
@@ -41,6 +47,7 @@ void InvokeCFI() {
 void InvokeNoCFI() {
   // CHECK:  %0 = load ptr, ptr @unchecked2, align 8
   // CHECK:  call void %0()
+  // KCFI-NOT: [ "kcfi"
   unchecked2();
 }
 

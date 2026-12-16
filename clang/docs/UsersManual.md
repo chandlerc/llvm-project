@@ -2307,10 +2307,17 @@ or suspicious behavior:
   aliasing violations.
 -  `-fsanitize=dataflow`: {doc}`DataFlowSanitizer`, a general data
    flow analysis.
--  `-fsanitize=cfi`: {doc}`control flow integrity <ControlFlowIntegrity>`
-   checks. Requires `-flto`.
+-  `-fsanitize=ucfi`: {ref}`universal forward-edge control flow integrity
+   <ucfi>` for userspace applications (preferred; does not require `-flto`).
+   On pointer-authentication ABIs using `-fptrauth-calls`, `-fsanitize=ucfi`
+   defers to hardware pointer authentication rather than layering incompatible
+   software checks; note that `-fptrauth-function-pointer-type-discrimination`
+   is off by default, so C function pointers use constant discriminator zero
+   without type-signature enforcement unless explicitly enabled.
 -  `-fsanitize=kcfi`: kernel indirect call forward-edge control flow
-   integrity.
+   integrity (preferred for kernels; does not require `-flto`).
+-  `-fsanitize=cfi`: whole-program {doc}`control flow integrity
+   <ControlFlowIntegrity>` checks. Requires `-flto`.
 -  `-fsanitize=safe-stack`: {doc}`safe stack <SafeStack>`
    protection against stack-based memory corruption errors.
 -  `-fsanitize=realtime`: {doc}`RealtimeSanitizer`,
@@ -2382,7 +2389,10 @@ This flag is only compatible with {doc}`control flow integrity
 <ControlFlowIntegrity>` schemes and {doc}`UndefinedBehaviorSanitizer`
 checks other than `vptr`.
 
-This flag is enabled by default for sanitizers in the `cfi` group.
+This flag is enabled by default for sanitizers in the `ucfi` and `cfi` groups
+(`ucfi` currently always traps and rejects `-fno-sanitize-trap=ucfi`, though a
+diagnostic mode is planned; `kcfi` always uses its own inline trap sequence
+and rejects `-fsanitize-trap=kcfi`).
 :::
 
 :::{option} -fsanitize-ignorelist=/path/to/ignorelist/file
@@ -2443,15 +2453,15 @@ of cross-DSO virtual and indirect calls.
 :::{option} -fsanitize-cfi-icall-generalize-pointers
 
 Generalize pointers in return and argument types in function type signatures
-checked by Control Flow Integrity indirect call checking. See
-{doc}`ControlFlowIntegrity` for more details.
+checked by Control Flow Integrity indirect call checking (`ucfi`, `kcfi`, and
+`cfi-icall`). See {doc}`ControlFlowIntegrity` for more details.
 :::
 
 :::{option} -fsanitize-cfi-icall-experimental-normalize-integers
 
 Normalize integers in return and argument types in function type signatures
-checked by Control Flow Integrity indirect call checking. See
-{doc}`ControlFlowIntegrity` for more details.
+checked by Control Flow Integrity indirect call checking (`ucfi`, `kcfi`, and
+`cfi-icall`). See {doc}`ControlFlowIntegrity` for more details.
 
 This option is currently experimental.
 :::
@@ -2465,8 +2475,9 @@ additional function arity information (for supported targets). See
 
 :::{option} -fsanitize-trap-loop
 
-When a UBSan or CFI check fails in trapping mode, spin in an infinite
-loop instead of executing a trap instruction. Conditional branching
+When a UBSan or LTO CFI check fails in trapping mode, spin in an infinite
+loop instead of executing a trap instruction. (This option does not affect
+`-fsanitize=ucfi` or `-fsanitize=kcfi`.) Conditional branching
 in an infinite loop has been experimentally determined to be executed
 more efficiently (when the branch is not taken) than a conditional
 branch to a trap instruction on AMD and older Intel microarchitectures,

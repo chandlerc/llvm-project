@@ -1,6 +1,6 @@
 // Hexagon lowers KCFI operand bundles in the back end. Clang must leave the "kcfi"
 // operand bundles in place for the back end instead of running the middle-end
-// KCFIPass, which would rewrite them into a software llvm.debugtrap check.
+// HashCFIPass, which would rewrite them into a software llvm.debugtrap check.
 //
 // Verify the bundle survives the optimizer pipeline at both -O0 and -O2 and
 // is not lowered to debugtrap.

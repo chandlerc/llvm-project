@@ -1,4 +1,4 @@
-//===-- KCFI.cpp - Generic KCFI operand bundle lowering ---------*- C++ -*-===//
+//===-- HashCFI.cpp - Generic hash-based CFI bundle lowering ----*- C++ -*-===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -6,12 +6,13 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// This pass emits generic KCFI indirect call checks for targets that don't
-// support lowering KCFI operand bundles in the back-end.
+// This pass emits generic hash-based CFI indirect call checks (shared by uCFI
+// and kCFI) for targets that don't support lowering "kcfi" operand bundles in
+// the back-end.
 //
 //===----------------------------------------------------------------------===//
 
-#include "llvm/Transforms/Instrumentation/KCFI.h"
+#include "llvm/Transforms/Instrumentation/HashCFI.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DiagnosticInfo.h"
@@ -28,36 +29,36 @@
 
 using namespace llvm;
 
-#define DEBUG_TYPE "kcfi"
+#define DEBUG_TYPE "hash-cfi"
 
-STATISTIC(NumKCFIChecks, "Number of kcfi operands transformed into checks");
+STATISTIC(NumHashCFIChecks, "Number of kcfi operands transformed into checks");
 
 namespace {
-class DiagnosticInfoKCFI : public DiagnosticInfo {
+class DiagnosticInfoHashCFI : public DiagnosticInfo {
   const Twine &Msg;
 
 public:
-  DiagnosticInfoKCFI(const Twine &DiagMsg LLVM_LIFETIME_BOUND,
-                     DiagnosticSeverity Severity = DS_Error)
+  DiagnosticInfoHashCFI(const Twine &DiagMsg LLVM_LIFETIME_BOUND,
+                        DiagnosticSeverity Severity = DS_Error)
       : DiagnosticInfo(DK_Linker, Severity), Msg(DiagMsg) {}
   void print(DiagnosticPrinter &DP) const override { DP << Msg; }
 };
 } // namespace
 
-static void lowerTrapCheck(CallInst *CI, const Triple &T, IntegerType *Int32Ty,
+static void lowerTrapCheck(CallBase *CB, const Triple &T, IntegerType *Int32Ty,
                            MDNode *VeryUnlikelyWeights) {
   // Get the expected hash value.
   const uint32_t ExpectedHash =
-      cast<ConstantInt>(CI->getOperandBundle(LLVMContext::OB_kcfi)->Inputs[0])
+      cast<ConstantInt>(CB->getOperandBundle(LLVMContext::OB_kcfi)->Inputs[0])
           ->getZExtValue();
 
   // Drop the KCFI operand bundle.
-  CallBase *Call = CallBase::removeOperandBundle(CI, LLVMContext::OB_kcfi,
-                                                 CI->getIterator());
-  assert(Call != CI);
-  Call->copyMetadata(*CI);
-  CI->replaceAllUsesWith(Call);
-  CI->eraseFromParent();
+  CallBase *Call = CallBase::removeOperandBundle(CB, LLVMContext::OB_kcfi,
+                                                 CB->getIterator());
+  assert(Call != CB);
+  Call->copyMetadata(*CB);
+  CB->replaceAllUsesWith(Call);
+  CB->eraseFromParent();
 
   if (!Call->isIndirectCall())
     return;
@@ -82,16 +83,16 @@ static void lowerTrapCheck(CallInst *CI, const Triple &T, IntegerType *Int32Ty,
       SplitBlockAndInsertIfThen(Test, Call, false, VeryUnlikelyWeights);
   Builder.SetInsertPoint(ThenTerm);
   Builder.CreateIntrinsic(Intrinsic::debugtrap, {});
-  ++NumKCFIChecks;
+  ++NumHashCFIChecks;
 }
 
 static bool lowerTrapBundles(Function &F) {
-  // Find call instructions with KCFI operand bundles.
-  SmallVector<CallInst *> TrapCalls;
+  // Find call and invoke instructions with KCFI operand bundles.
+  SmallVector<CallBase *> TrapCalls;
   for (Instruction &I : instructions(F)) {
-    if (auto *CI = dyn_cast<CallInst>(&I))
-      if (CI->getOperandBundle(LLVMContext::OB_kcfi))
-        TrapCalls.push_back(CI);
+    if (auto *CB = dyn_cast<CallBase>(&I))
+      if (CB->getOperandBundle(LLVMContext::OB_kcfi))
+        TrapCalls.push_back(CB);
   }
 
   if (TrapCalls.empty())
@@ -103,21 +104,25 @@ static bool lowerTrapBundles(Function &F) {
   // and the function start. As we don't know the size of the emitted nops,
   // don't allow this attribute with generic lowering.
   if (F.hasFnAttribute("patchable-function-prefix"))
-    Ctx.diagnose(
-        DiagnosticInfoKCFI("-fpatchable-function-entry=N,M, where M>0 is not "
-                           "compatible with -fsanitize=kcfi on this target"));
+    Ctx.diagnose(DiagnosticInfoHashCFI(
+        (M.hasUCFI() && !M.hasKCFI())
+            ? "-fpatchable-function-entry=N,M, where M>0 is not "
+              "compatible with -fsanitize=ucfi on this target"
+            : "-fpatchable-function-entry=N,M, where M>0 is not "
+              "compatible with -fsanitize=kcfi on this target"));
 
   IntegerType *Int32Ty = Type::getInt32Ty(Ctx);
   MDNode *VeryUnlikelyWeights = MDBuilder(Ctx).createUnlikelyBranchWeights();
   Triple T(M.getTargetTriple());
 
-  for (CallInst *CI : TrapCalls)
-    lowerTrapCheck(CI, T, Int32Ty, VeryUnlikelyWeights);
+  for (CallBase *CB : TrapCalls)
+    lowerTrapCheck(CB, T, Int32Ty, VeryUnlikelyWeights);
   return true;
 }
 
-PreservedAnalyses KCFIPass::run(Function &F, FunctionAnalysisManager &AM) {
-  if (!F.getParent()->getModuleFlag("kcfi"))
+PreservedAnalyses HashCFIPass::run(Function &F, FunctionAnalysisManager &AM) {
+  const Module *M = F.getParent();
+  if (!M->hasKCFI() && !M->hasUCFI())
     return PreservedAnalyses::all();
 
   if (!lowerTrapBundles(F))

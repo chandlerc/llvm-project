@@ -2362,6 +2362,13 @@ Verifier::visitModuleFlag(const MDNode *Op,
     return;
   }
 
+  if (Name == "ucfi") {
+    ConstantInt *Value =
+        mdconst::dyn_extract_or_null<ConstantInt>(Op->getOperand(2));
+    Check(Value, "ucfi metadata requires constant integer argument", Op);
+    return;
+  }
+
   if (Name == "CG Profile") {
     for (const MDOperand &MDO : cast<MDNode>(Op->getOperand(2))->operands())
       visitModuleFlagCGProfileEntry(MDO);
@@ -4593,6 +4600,8 @@ void Verifier::visitCallBase(CallBase &Call) {
   // Verify that callee and callsite agree on whether to use pointer auth.
   Check(!(Call.getCalledFunction() && FoundPtrauthBundle),
         "Direct call cannot have a ptrauth bundle", Call);
+  Check(!(FoundKCFIBundle && FoundPtrauthBundle),
+        "Call cannot have both kcfi and ptrauth operand bundles", Call);
 
   // Verify that each inlinable callsite of a debug-info-bearing function in a
   // debug-info-bearing function has a debug location attached to it. Failure to

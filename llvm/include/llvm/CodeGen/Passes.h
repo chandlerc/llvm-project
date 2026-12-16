@@ -616,8 +616,8 @@ LLVM_ABI FunctionPass *createInlineAsmPreparePass();
 /// Creates Windows Secure Hot Patch pass. \see WindowsSecureHotPatching.cpp
 LLVM_ABI ModulePass *createWindowsSecureHotPatchingPass();
 
-/// Lowers KCFI operand bundles for indirect calls.
-LLVM_ABI FunctionPass *createKCFIPass();
+/// Lowers hash-based CFI ("kcfi") operand bundles for indirect calls.
+LLVM_ABI FunctionPass *createHashCFIPass();
 } // namespace llvm
 
 #endif

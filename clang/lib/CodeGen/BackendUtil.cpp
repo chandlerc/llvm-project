@@ -85,8 +85,8 @@
 #include "llvm/Transforms/Instrumentation/DataFlowSanitizer.h"
 #include "llvm/Transforms/Instrumentation/GCOVProfiler.h"
 #include "llvm/Transforms/Instrumentation/HWAddressSanitizer.h"
+#include "llvm/Transforms/Instrumentation/HashCFI.h"
 #include "llvm/Transforms/Instrumentation/InstrProfiling.h"
-#include "llvm/Transforms/Instrumentation/KCFI.h"
 #include "llvm/Transforms/Instrumentation/LowerAllowCheckPass.h"
 #include "llvm/Transforms/Instrumentation/MemProfInstrumentation.h"
 #include "llvm/Transforms/Instrumentation/MemProfUse.h"
@@ -602,9 +602,9 @@ static OptimizationLevel mapToLevel(const CodeGenOptions &Opts) {
   }
 }
 
-static void addKCFIPass(const Triple &TargetTriple, const LangOptions &LangOpts,
-                        PassBuilder &PB) {
-  // If the back-end supports KCFI operand bundle lowering, skip KCFIPass.
+static void addHashCFIPass(const Triple &TargetTriple,
+                           const LangOptions &LangOpts, PassBuilder &PB) {
+  // If the back-end supports KCFI operand bundle lowering, skip HashCFIPass.
   if (TargetTriple.getArch() == llvm::Triple::x86_64 ||
       TargetTriple.isAArch64(64) || TargetTriple.isRISCV() ||
       TargetTriple.isARM() || TargetTriple.isThumb() ||
@@ -612,21 +612,22 @@ static void addKCFIPass(const Triple &TargetTriple, const LangOptions &LangOpts,
     return;
 
   // Ensure we lower KCFI operand bundles with -O0.
-  PB.registerOptimizerLastEPCallback(
-      [&](ModulePassManager &MPM, OptimizationLevel Level, ThinOrFullLTOPhase) {
-        if (Level == OptimizationLevel::O0 &&
-            LangOpts.Sanitize.has(SanitizerKind::KCFI))
-          MPM.addPass(createModuleToFunctionPassAdaptor(KCFIPass()));
-      });
+  PB.registerOptimizerLastEPCallback([&](ModulePassManager &MPM,
+                                         OptimizationLevel Level,
+                                         ThinOrFullLTOPhase) {
+    if (Level == OptimizationLevel::O0 &&
+        LangOpts.Sanitize.hasOneOf(SanitizerKind::KCFI | SanitizerKind::UCFI))
+      MPM.addPass(createModuleToFunctionPassAdaptor(HashCFIPass()));
+  });
 
-  // When optimizations are requested, run KCIFPass after InstCombine to
+  // When optimizations are requested, run HashCFIPass after InstCombine to
   // avoid unnecessary checks.
-  PB.registerPeepholeEPCallback(
-      [&](FunctionPassManager &FPM, OptimizationLevel Level) {
-        if (Level != OptimizationLevel::O0 &&
-            LangOpts.Sanitize.has(SanitizerKind::KCFI))
-          FPM.addPass(KCFIPass());
-      });
+  PB.registerPeepholeEPCallback([&](FunctionPassManager &FPM,
+                                    OptimizationLevel Level) {
+    if (Level != OptimizationLevel::O0 &&
+        LangOpts.Sanitize.hasOneOf(SanitizerKind::KCFI | SanitizerKind::UCFI))
+      FPM.addPass(HashCFIPass());
+  });
 }
 
 static void addSanitizers(const CodeGen::CodeGenCLOptions &CLOpts,
@@ -1070,7 +1071,7 @@ void EmitAssemblyHelper::RunOptimizationPipeline(
     if (!IsThinLTOPostLink) {
       // Most sanitizers only run during PreLink stage.
       addSanitizers(CLOpts, TargetTriple, CodeGenOpts, LangOpts, PB);
-      addKCFIPass(TargetTriple, LangOpts, PB);
+      addHashCFIPass(TargetTriple, LangOpts, PB);
       addLowerAllowCheckPass(LibraryOptions, CodeGenOpts, LangOpts, PB);
 
       PB.registerPipelineStartEPCallback(

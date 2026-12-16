@@ -32,10 +32,11 @@ static const SanitizerMask NeedsUbsanRt =
     SanitizerKind::Vptr;
 static const SanitizerMask NeedsUbsanCxxRt =
     SanitizerKind::Vptr | SanitizerKind::CFI;
+static const SanitizerMask HashCFI = SanitizerKind::KCFI | SanitizerKind::UCFI;
 static const SanitizerMask NotAllowedWithTrap = SanitizerKind::Vptr;
 static const SanitizerMask NotAllowedWithMinimalRuntime = SanitizerKind::Vptr;
 static const SanitizerMask NotAllowedWithExecuteOnly =
-    SanitizerKind::Function | SanitizerKind::KCFI;
+    SanitizerKind::Function | HashCFI;
 static const SanitizerMask NeedsUnwindTables =
     SanitizerKind::Address | SanitizerKind::HWAddress | SanitizerKind::Type |
     SanitizerKind::Thread | SanitizerKind::Concurrency | SanitizerKind::Memory |
@@ -52,17 +53,16 @@ static const SanitizerMask SupportsCoverage =
     SanitizerKind::FuzzerNoLink | SanitizerKind::FloatDivideByZero |
     SanitizerKind::SafeStack | SanitizerKind::ShadowCallStack |
     SanitizerKind::Thread | SanitizerKind::Concurrency |
-    SanitizerKind::ObjCCast | SanitizerKind::KCFI |
-    SanitizerKind::NumericalStability | SanitizerKind::Vptr |
-    SanitizerKind::CFI | SanitizerKind::AllocToken;
+    SanitizerKind::ObjCCast | HashCFI | SanitizerKind::NumericalStability |
+    SanitizerKind::Vptr | SanitizerKind::CFI | SanitizerKind::AllocToken;
 static const SanitizerMask RecoverableByDefault =
     SanitizerKind::Undefined | SanitizerKind::Integer |
     SanitizerKind::ImplicitConversion | SanitizerKind::Nullability |
     SanitizerKind::FloatDivideByZero | SanitizerKind::ObjCCast |
     SanitizerKind::Vptr;
-static const SanitizerMask Unrecoverable = SanitizerKind::Unreachable |
-                                           SanitizerKind::Return |
-                                           SanitizerKind::AllocToken;
+static const SanitizerMask Unrecoverable =
+    SanitizerKind::Unreachable | SanitizerKind::Return |
+    SanitizerKind::AllocToken | SanitizerKind::UCFI | SanitizerKind::UCFIGroup;
 static const SanitizerMask AlwaysRecoverable = SanitizerKind::KernelAddress |
                                                SanitizerKind::KernelHWAddress |
                                                SanitizerKind::KCFI;
@@ -71,11 +71,12 @@ static const SanitizerMask TrappingSupported =
     SanitizerKind::Undefined | SanitizerKind::Integer |
     SanitizerKind::ImplicitConversion | SanitizerKind::Nullability |
     SanitizerKind::LocalBounds | SanitizerKind::CFI |
-    SanitizerKind::FloatDivideByZero | SanitizerKind::ObjCCast;
+    SanitizerKind::FloatDivideByZero | SanitizerKind::ObjCCast |
+    SanitizerKind::UCFI;
 static const SanitizerMask MergeDefault =
     SanitizerKind::Undefined | SanitizerKind::Vptr;
 static const SanitizerMask TrappingDefault =
-    SanitizerKind::CFI | SanitizerKind::LocalBounds;
+    SanitizerKind::CFI | SanitizerKind::LocalBounds | SanitizerKind::UCFI;
 static const SanitizerMask AnnotateDebugInfoDefault;
 static const SanitizerMask CFIClasses =
     SanitizerKind::CFIVCall | SanitizerKind::CFINVCall |
@@ -370,7 +371,7 @@ parseSanitizeArgs(const Driver &D, const llvm::opt::ArgList &Args,
 static SanitizerMask parseSanitizeTrapArgs(const Driver &D,
                                            const llvm::opt::ArgList &Args,
                                            bool DiagnoseErrors) {
-  SanitizerMask AlwaysTrap; // Empty
+  SanitizerMask AlwaysTrap = SanitizerKind::UCFI | SanitizerKind::UCFIGroup;
   SanitizerMask NeverTrap = ~(setGroupBits(TrappingSupported));
 
   return parseSanitizeArgs(D, Args, DiagnoseErrors, TrappingDefault, AlwaysTrap,
@@ -439,6 +440,40 @@ bool SanitizerArgs::needsLTO() const {
   return static_cast<bool>(Sanitizers.Mask & NeedsLTO);
 }
 
+static bool hasEffectivePointerAuthCalls(const ToolChain &TC,
+                                         const llvm::opt::ArgList &Args) {
+  const llvm::Triple &Triple = TC.getTriple();
+  if (!Triple.isAArch64())
+    return false;
+
+  if (Triple.isOSDarwin())
+    return Args.hasFlagNoClaim(options::OPT_fptrauth_calls,
+                               options::OPT_fno_ptrauth_calls,
+                               /*Default=*/Triple.isArm64e());
+
+  // Match MachO::addClangTargetOptions (which enables -fptrauth-calls only when
+  // neither flag is passed) and Clang::AddAArch64TargetArgs (which only
+  // forwards an explicit -fptrauth-calls on Darwin, not bare Mach-O).
+  if (Triple.isOSBinFormatMachO() && Triple.isArm64e())
+    return !Args.hasArgNoClaim(options::OPT_fptrauth_calls,
+                               options::OPT_fno_ptrauth_calls);
+
+  if (Triple.isOSLinux()) {
+    bool IsPAuthTest = Triple.getEnvironment() == llvm::Triple::PAuthTest;
+    if (!IsPAuthTest &&
+        Triple.getEnvironment() == llvm::Triple::UnknownEnvironment) {
+      if (const Arg *ABIArg = Args.getLastArgNoClaim(options::OPT_mabi_EQ))
+        IsPAuthTest = StringRef(ABIArg->getValue()) == "pauthtest";
+    }
+    if (IsPAuthTest)
+      return Args.hasFlagNoClaim(options::OPT_fptrauth_calls,
+                                 options::OPT_fno_ptrauth_calls,
+                                 /*Default=*/true);
+  }
+
+  return false;
+}
+
 SanitizerArgs::SanitizerArgs(const ToolChain &TC,
                              const llvm::opt::ArgList &Args,
                              bool DiagnoseErrors, bool DiagnoseBoundArchErrors,
@@ -456,16 +491,29 @@ SanitizerArgs::SanitizerArgs(const ToolChain &TC,
                                 // Used to deduplicate diagnostics.
   SanitizerMask IgnoreForUbsanFeature; // Accumulated set of values passed to
                                        // `-fsanitize-ignore-for-ubsan-feature`.
+  SanitizerMask ExplicitKinds; // Non-group sanitizers explicitly requested by
+                               // `-fsanitize=` and not later disabled.
   SanitizerMask Kinds;
+
+  const llvm::Triple &Triple = TC.getTriple();
+  const bool HasPtrAuthCalls = hasEffectivePointerAuthCalls(TC, Args);
 
   // Figure out the base toolchain's sanitizer support so we can diagnose the
   // diff for a specific BA.
-  const SanitizerMask ToolChainSupported =
+  SanitizerMask ToolChainSupported =
       setGroupBits(TC.getSupportedSanitizers({}, DeviceOffloadKind));
 
-  const SanitizerMask BoundArchSupported =
+  SanitizerMask BoundArchSupported =
       BA ? setGroupBits(TC.getSupportedSanitizers(BA, DeviceOffloadKind))
          : ToolChainSupported;
+
+  // Targets with active pointer authentication for calls accept -fsanitize=ucfi
+  // and defer it to hardware pointer authentication after incompatibility
+  // checks run.
+  if (HasPtrAuthCalls) {
+    ToolChainSupported |= setGroupBits(SanitizerKind::UCFI);
+    BoundArchSupported |= setGroupBits(SanitizerKind::UCFI);
+  }
 
   CfiCrossDso = Args.hasFlag(options::OPT_fsanitize_cfi_cross_dso,
                              options::OPT_fno_sanitize_cfi_cross_dso, false);
@@ -475,7 +523,9 @@ SanitizerArgs::SanitizerArgs(const ToolChain &TC,
   const Driver &D = TC.getDriver();
   SanitizerMask TrappingKinds = parseSanitizeTrapArgs(D, Args, DiagnoseErrors);
   SanitizerMask InvalidTrappingKinds = TrappingKinds & NotAllowedWithTrap;
-  const llvm::Triple &Triple = TC.getTriple();
+  const SanitizerMask ExecuteOnlyDisallowed =
+      HasPtrAuthCalls ? (NotAllowedWithExecuteOnly & ~SanitizerKind::UCFI)
+                      : NotAllowedWithExecuteOnly;
 
   MinimalRuntime =
       Args.hasFlag(options::OPT_fsanitize_minimal_runtime,
@@ -512,6 +562,13 @@ SanitizerArgs::SanitizerArgs(const ToolChain &TC,
 
       // Avoid diagnosing any sanitizer which is disabled later.
       Add &= ~AllRemove;
+      // Drop the ucfi group bit if a later -fno-sanitize= disabled all of its
+      // members, so it does not trigger spurious diagnostics or leave an empty
+      // group-only mask in Sanitizers.
+      if ((Add & SanitizerKind::UCFIGroup) &&
+          !(SanitizerKind::UCFI & ~AllRemove))
+        Add &= ~SanitizerKind::UCFIGroup;
+      ExplicitKinds |= clearGroupBits(Add);
       // At this point we have not expanded groups, so any unsupported
       // sanitizers in Add are those which have been explicitly enabled.
       // Diagnose them.
@@ -539,12 +596,16 @@ SanitizerArgs::SanitizerArgs(const ToolChain &TC,
         Add &= ~NotAllowedWithMinimalRuntime;
       }
 
-      // -fsanitize=function and -fsanitize=kcfi instrument indirect function
-      // calls to load a type hash before the function label. Therefore, an
-      // execute-only target doesn't support the function and kcfi sanitizers.
+      // -fsanitize=function, -fsanitize=kcfi, and software -fsanitize=ucfi
+      // instrument indirect function calls to load a type hash before the
+      // function label. Therefore, an execute-only target doesn't support them.
       if (isExecuteOnlyTarget(Triple, Args)) {
+        SanitizerMask Disallowed = ExecuteOnlyDisallowed;
+        SanitizerMask RemainingUCFI = SanitizerKind::UCFI & ~AllRemove;
+        if (RemainingUCFI && !(RemainingUCFI & ~ExecuteOnlyDisallowed))
+          Disallowed |= SanitizerKind::UCFIGroup;
         if (SanitizerMask KindsToDiagnose =
-                Add & NotAllowedWithExecuteOnly & ~DiagnosedKinds) {
+                Add & Disallowed & ~DiagnosedKinds) {
           if (DiagnoseErrors) {
             std::string Desc = describeSanitizeArg(Arg, KindsToDiagnose);
             llvm::opt::Arg *A = Args.getLastArgNoClaim(
@@ -558,7 +619,7 @@ SanitizerArgs::SanitizerArgs(const ToolChain &TC,
           }
           DiagnosedKinds |= KindsToDiagnose;
         }
-        Add &= ~NotAllowedWithExecuteOnly;
+        Add &= ~Disallowed;
       }
 
       // FIXME: Make CFI on member function calls compatible with cross-DSO CFI.
@@ -615,7 +676,7 @@ SanitizerArgs::SanitizerArgs(const ToolChain &TC,
           SanitizerSet UnsupportedSet;
           UnsupportedSet.Mask = ArchSpecificUnsupported;
           D.Diag(diag::warn_drv_unsupported_option_part_for_target)
-              << toString(UnsupportedSet) << Arg->getAsString(Args)
+              << toStringWithGroups(UnsupportedSet) << Arg->getAsString(Args)
               << Triple.str();
         }
 
@@ -640,7 +701,7 @@ SanitizerArgs::SanitizerArgs(const ToolChain &TC,
           D.Diag(IsExplicitDevice
                      ? diag::err_drv_unsupported_option_part_for_target
                      : diag::warn_drv_unsupported_option_part_for_target)
-              << toString(KindSet) << Arg->getAsString(Args)
+              << toStringWithGroups(KindSet) << Arg->getAsString(Args)
               << TC.getTriple().str();
         } else {
           // For non-offload targets, use the shorter diagnostic format
@@ -686,10 +747,10 @@ SanitizerArgs::SanitizerArgs(const ToolChain &TC,
       if (MinimalRuntime) {
         Add &= ~NotAllowedWithMinimalRuntime;
       }
-      // NotAllowedWithExecuteOnly is silently discarded on an execute-only
+      // ExecuteOnlyDisallowed is silently discarded on an execute-only
       // target if implicitly enabled through group expansion.
       if (isExecuteOnlyTarget(Triple, Args))
-        Add &= ~NotAllowedWithExecuteOnly;
+        Add &= ~ExecuteOnlyDisallowed;
       if (CfiCrossDso)
         Add &= ~SanitizerKind::CFIMFCall;
       // -fsanitize=undefined does not expand to signed-integer-overflow in
@@ -778,7 +839,12 @@ SanitizerArgs::SanitizerArgs(const ToolChain &TC,
                                                 SanitizerKind::KernelAddress |
                                                 SanitizerKind::HWAddress |
                                                 SanitizerKind::KernelHWAddress),
-      std::make_pair(SanitizerKind::KCFI, SanitizerKind::Function),
+      std::make_pair(SanitizerKind::KCFI,
+                     SanitizerKind::Function | SanitizerKind::CFI),
+      std::make_pair(
+          SanitizerKind::UCFI,
+          SanitizerKind::KCFI | SanitizerKind::CFI |
+              (HasPtrAuthCalls ? SanitizerMask() : SanitizerKind::Function)),
       std::make_pair(SanitizerKind::Realtime,
                      SanitizerKind::Address | SanitizerKind::Thread |
                          SanitizerKind::Undefined | SanitizerKind::Memory |
@@ -865,6 +931,21 @@ SanitizerArgs::SanitizerArgs(const ToolChain &TC,
     }
   }
 
+  // -fsanitize=undefined expands to include -fsanitize=function, which is
+  // incompatible with software -fsanitize=ucfi. Silently discard implicit
+  // function checks when combined with uCFI, while keeping explicit
+  // -fsanitize=function an error (naming '-fsanitize=function' directly so a
+  // later '-fsanitize=undefined' is not blamed). When uCFI is deferred to
+  // pointer authentication, -fsanitize=function remains compatible and active.
+  if (!HasPtrAuthCalls && (Kinds & SanitizerKind::UCFI) &&
+      (Kinds & SanitizerKind::Function)) {
+    if ((ExplicitKinds & SanitizerKind::Function) && DiagnoseErrors)
+      D.Diag(clang::diag::err_drv_argument_not_allowed_with)
+          << lastArgumentForMask(D, Args, SanitizerKind::UCFI)
+          << "-fsanitize=function";
+    Kinds &= ~SanitizerKind::Function;
+  }
+
   // Warn about incompatible groups of sanitizers.
   for (auto G : IncompatibleGroups) {
     SanitizerMask Group = G.first;
@@ -877,6 +958,21 @@ SanitizerArgs::SanitizerArgs(const ToolChain &TC,
         Kinds &= ~Incompatible;
       }
     }
+  }
+
+  if (HasPtrAuthCalls) {
+    if (Kinds & SanitizerKind::KCFI) {
+      if (DiagnoseErrors)
+        D.Diag(clang::diag::err_drv_argument_not_allowed_with)
+            << lastArgumentForMask(D, Args, SanitizerKind::KCFI)
+            << "-fptrauth-calls";
+      Kinds &= ~SanitizerKind::KCFI;
+    }
+    // On targets with active pointer authentication for calls, defer uCFI to
+    // hardware pointer authentication instead of layering incompatible software
+    // hash checks. Clear the group bit too so Sanitizers.empty() stays
+    // accurate.
+    Kinds &= ~(SanitizerKind::UCFI | SanitizerKind::UCFIGroup);
   }
   // FIXME: Currently -fsanitize=leak is silently ignored in the presence of
   // -fsanitize=address. Perhaps it should print an error, or perhaps
@@ -1010,22 +1106,23 @@ SanitizerArgs::SanitizerArgs(const ToolChain &TC,
                      options::OPT_fno_sanitize_cfi_canonical_jump_tables, true);
   }
 
-  if (AllAddedKinds & SanitizerKind::KCFI) {
+  if (AllAddedKinds & HashCFI) {
     CfiICallGeneralizePointers =
         Args.hasArg(options::OPT_fsanitize_cfi_icall_generalize_pointers);
     CfiICallNormalizeIntegers =
         Args.hasArg(options::OPT_fsanitize_cfi_icall_normalize_integers);
 
-    KcfiArity = Args.hasArg(options::OPT_fsanitize_kcfi_arity);
-
-    if (const Arg *A = Args.getLastArg(options::OPT_fsanitize_kcfi_hash_EQ))
-      KcfiHash = A->getValue();
-
-    if (AllAddedKinds & SanitizerKind::CFI && DiagnoseErrors)
-      D.Diag(diag::err_drv_argument_not_allowed_with)
-          << "-fsanitize=kcfi"
-          << lastArgumentForMask(D, Args, SanitizerKind::CFI);
+    if (const Arg *A = Args.getLastArg(options::OPT_fsanitize_kcfi_hash_EQ)) {
+      StringRef S = A->getValue();
+      if (S == "xxHash64" || S == "FNV-1a")
+        KcfiHash = S.str();
+      else if (DiagnoseErrors)
+        D.Diag(clang::diag::err_drv_invalid_value) << A->getAsString(Args) << S;
+    }
   }
+
+  if (AllAddedKinds & SanitizerKind::KCFI)
+    KcfiArity = Args.hasArg(options::OPT_fsanitize_kcfi_arity);
 
   Stats = Args.hasFlag(options::OPT_fsanitize_stats,
                        options::OPT_fno_sanitize_stats, false);
@@ -1621,13 +1718,15 @@ void SanitizerArgs::addArgs(const ToolChain &TC, const llvm::opt::ArgList &Args,
   if (CfiCrossDso)
     CmdArgs.push_back("-fsanitize-cfi-cross-dso");
 
-  if (CfiICallGeneralizePointers)
+  if (CfiICallGeneralizePointers &&
+      Sanitizers.hasOneOf(SanitizerKind::CFI | HashCFI))
     CmdArgs.push_back("-fsanitize-cfi-icall-generalize-pointers");
 
-  if (CfiICallNormalizeIntegers)
+  if (CfiICallNormalizeIntegers &&
+      Sanitizers.hasOneOf(SanitizerKind::CFI | HashCFI))
     CmdArgs.push_back("-fsanitize-cfi-icall-experimental-normalize-integers");
 
-  if (KcfiArity) {
+  if (KcfiArity && Sanitizers.has(SanitizerKind::KCFI)) {
     if (!TC.getTriple().isOSLinux() || !TC.getTriple().isArch64Bit()) {
       TC.getDriver().Diag(clang::diag::err_drv_kcfi_arity_unsupported_target)
           << TC.getTriple().str();
@@ -1635,10 +1734,10 @@ void SanitizerArgs::addArgs(const ToolChain &TC, const llvm::opt::ArgList &Args,
     CmdArgs.push_back("-fsanitize-kcfi-arity");
   }
 
-  if (KcfiHash)
+  if (KcfiHash && Sanitizers.hasOneOf(HashCFI))
     CmdArgs.push_back(Args.MakeArgString("-fsanitize-kcfi-hash=" + *KcfiHash));
 
-  if (CfiCanonicalJumpTables)
+  if (CfiCanonicalJumpTables && Sanitizers.hasOneOf(SanitizerKind::CFI))
     CmdArgs.push_back("-fsanitize-cfi-canonical-jump-tables");
 
   if (Stats)

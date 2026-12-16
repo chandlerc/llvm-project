@@ -2911,11 +2911,21 @@ void CodeGenFunction::EmitSanitizerStatReport(llvm::SanitizerStatKind SSK) {
 }
 
 void CodeGenFunction::EmitKCFIOperandBundle(
-    const CGCallee &Callee, SmallVectorImpl<llvm::OperandBundleDef> &Bundles) {
+    const CGCallee &Callee, SmallVectorImpl<llvm::OperandBundleDef> &Bundles,
+    SourceLocation Loc) {
   const CGCalleeInfo &CI = Callee.getAbstractInfo();
   const FunctionProtoType *FP = CI.getCalleeFunctionProtoType();
-  if (!FP)
+  if (!FP || FP->hasCFIUncheckedCallee())
     return;
+
+  if (Callee.getPointerAuthInfo().isSigned()) {
+    // Under -fsanitize=ucfi, defer pointer-authenticated indirect calls to
+    // hardware pointer authentication instead of emitting a "kcfi" bundle.
+    if (SanOpts.has(SanitizerKind::KCFI))
+      CGM.Error(Loc, "'-fsanitize=kcfi' is not supported with "
+                     "pointer-authenticated indirect calls");
+    return;
+  }
 
   StringRef Salt;
   if (const auto &Info = FP->getExtraAttributeInfo())

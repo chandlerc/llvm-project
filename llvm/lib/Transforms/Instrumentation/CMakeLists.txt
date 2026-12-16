@@ -12,6 +12,7 @@ add_llvm_component_library(LLVMInstrumentation
   CopyProf.cpp
   DataFlowSanitizer.cpp
   GCOVProfiling.cpp
+  HashCFI.cpp
   BlockCoverageInference.cpp
   MemProfInstrumentation.cpp
   MemProfUse.cpp
@@ -20,7 +21,6 @@ add_llvm_component_library(LLVMInstrumentation
   IndirectCallPromotion.cpp
   InstrProfiling.cpp
   InstrumentationOptions.cpp
-  KCFI.cpp
   LowerAllowCheckPass.cpp
   PGOCtxProfFlattening.cpp
   PGOCtxProfLowering.cpp

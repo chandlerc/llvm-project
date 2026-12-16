@@ -25,10 +25,10 @@
 #include "llvm/CodeGen/GlobalISel/InstructionSelect.h"
 #include "llvm/CodeGen/GlobalISel/Legalizer.h"
 #include "llvm/CodeGen/GlobalISel/RegBankSelect.h"
+#include "llvm/CodeGen/HashCFI.h"
 #include "llvm/CodeGen/IndirectBrExpand.h"
 #include "llvm/CodeGen/InterleavedAccess.h"
 #include "llvm/CodeGen/JMCInstrumenter.h"
-#include "llvm/CodeGen/KCFI.h"
 #include "llvm/CodeGen/LiveRangeShrink.h"
 #include "llvm/CodeGen/MachineCombiner.h"
 #include "llvm/CodeGen/PseudoProbeInserter.h"
@@ -249,7 +249,7 @@ void X86CodeGenPassBuilder::addPostRegAlloc(PassManagerWrapper &PMW) {
 
 void X86CodeGenPassBuilder::addPreSched2(PassManagerWrapper &PMW) {
   addMachineFunctionPass(X86ExpandPseudoPass(), PMW);
-  addMachineFunctionPass(MachineKCFIPass(), PMW);
+  addMachineFunctionPass(MachineHashCFIPass(), PMW);
 }
 
 void X86CodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
@@ -319,7 +319,7 @@ void X86CodeGenPassBuilder::addPreEmitPass2(PassManagerWrapper &PMW) {
         // relevant ObjC runtime functions present in the module.
         const Function &F = MF.getFunction();
         const Module *M = F.getParent();
-        return M->getModuleFlag("kcfi") ||
+        return M->hasKCFI() || M->hasUCFI() ||
                (TT.isOSDarwin() &&
                 (M->getFunction("objc_retainAutoreleasedReturnValue") ||
                  M->getFunction("objc_unsafeClaimAutoreleasedReturnValue")));
